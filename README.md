@@ -210,7 +210,7 @@ Item IDs refer to the Liquid Home gate 1 approval items. Lengths are px.
 
 ### Shared history subscriptions (design note, not built)
 
-Sparklines (planned for Liquid Home 0.4) need history. The plan: one refcounted `history/stream` subscription per connection and entity set, shared by all cards of a bundle through a module-level registry (as the writer registry), released when the last card disconnects. Nothing of this is in 0.1; it is built when the first consumer exists.
+Sparklines (planned for the Liquid Home sensor and device cards) need history. The plan: one refcounted `history/stream` subscription per connection and entity set, shared by all cards of a bundle through a module-level registry (as the writer registry), released when the last card disconnects. None of this exists yet; it arrives with the first card that needs it.
 
 ## Development
 

@@ -17,6 +17,11 @@ const NOT_LC = new Set(['.room .rv']);
 const LC_FONT = "font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const CORE_FONT = `font-family: ${LIQUID_FONT_STACK}`;
 const asLc = (list: string[]) => list.map((d) => (d === CORE_FONT ? LC_FONT : d));
+// liquid-core 0.6.0: hover rules sit inside @media (hover: hover), so a tap on touch leaves no hover paint. Liquid Climate
+// keeps its own copies of these sheets (only Liquid Home uses core clusterChrome and menuStyles), so the fixture stays the
+// 0.11.1 snapshot and the wrapped rule is compared, declaration for declaration, with the bare Liquid Climate rule.
+const HOVER = '@media (hover: hover) | ';
+const lcKeyOf = (key: string) => (key.startsWith(HOVER) ? key.slice(HOVER.length) : key);
 
 describe.each(Object.entries(sheets))('%sChrome', (name, sheet) => {
   const core = cssRules(sheet.cssText);
@@ -27,8 +32,8 @@ describe.each(Object.entries(sheets))('%sChrome', (name, sheet) => {
   it('every rule equals the Liquid Climate rule with the same selector', () => {
     for (const [key, list] of core) {
       if (NOT_LC.has(key)) continue;
-      expect(lc.has(key), `${name}: ${key} is not in Liquid Climate`).toBe(true);
-      expect(asLc(list), `${name}: ${key}`).toEqual(lc.get(key));
+      expect(lc.has(lcKeyOf(key)), `${name}: ${key} is not in Liquid Climate`).toBe(true);
+      expect(asLc(list), `${name}: ${key}`).toEqual(lc.get(lcKeyOf(key)));
     }
   });
 
@@ -61,12 +66,26 @@ describe('chrome rule coverage', () => {
       ':host', '.g-dark', '.g-light', '.cluster', 'button', 'button:disabled', '.press', ".press:active:not(:disabled):not([aria-disabled='true'])",
       'header', '.title', 'h2', '.sum', '.rooms', '.rooms::-webkit-scrollbar', '.room', '.room.sel', '.rhead', '.rname', '.ricon',
       '.tline', '.big', '.deg', '.foot', '.foot.warn', '.sverb.warn', '.empty',
-      '.strip', '.strip.nomodes', '.who', '.who:hover', '.who:focus-visible', '.wtext', '.chev', '.sname', '.sverb', '.modes', '.mode', '.steps', '.step', ".step[aria-disabled='true']", '.target', '.sr',
+      '.strip', '.strip.nomodes', '.who', `${HOVER}.who:hover`, '.who:focus-visible', '.wtext', '.chev', '.sname', '.sverb', '.modes', '.mode', '.steps', '.step', ".step[aria-disabled='true']", '.target', '.sr',
       ...['.cluster', '.rooms', '.room', '.big', '.deg'].map(c440),
       ...['.cluster', '.rooms', '.room', '.big', '.deg', '.strip', '.strip.nomodes', '.steps'].map(c720),
       '@media (prefers-reduced-motion: reduce) | .press', '@media (prefers-reduced-motion: reduce) | .who',
       '.room .rv',
     ]);
+  });
+
+  it('every :hover rule sits inside @media (hover: hover), so a tap on touch leaves no hover paint (0.6.0)', () => {
+    const all = [...Object.values(sheets), menuStyles].flatMap((s) => [...cssRules(s.cssText).keys()]);
+    const hovers = all.filter((k) => k.includes(':hover'));
+    expect(hovers).toEqual([`${HOVER}.who:hover`, `${HOVER}.mitem:hover:not([aria-disabled='true'])`]);
+    // Focus still paints the name button without hover support.
+    expect(cssRules(clusterChrome.cssText).get('.who:focus-visible')).toEqual(['background: var(--lc-btn)']);
+  });
+
+  it('glassTokens clears the touch tap highlight on :host; it inherits into every card and the sheet (0.6.0)', () => {
+    expect(cssRules(glassTokens.cssText).get(':host')).toEqual(['-webkit-tap-highlight-color: transparent']);
+    // Not in dialChrome: its rules stay equal to Liquid Climate.
+    expect(dialChrome.cssText).not.toContain('tap-highlight');
   });
 
   it('dialChrome .lc blurs through the card-set --_blur with no fallback, so cards must set it inline', () => {
@@ -147,14 +166,14 @@ describe('menuStyles (P3-CHO-11): the Liquid Climate menu rows', () => {
 
   it('has the menu row selectors, in order', () => {
     expect([...core.keys()]).toEqual([
-      '.mpanel', '.mgroup', '.mhead', '.mitem', ".mitem:hover:not([aria-disabled='true'])", ".mitem[aria-disabled='true']",
+      '.mpanel', '.mgroup', '.mhead', '.mitem', `${HOVER}.mitem:hover:not([aria-disabled='true'])`, ".mitem[aria-disabled='true']",
       SELECTED, '.mlabel', '.mcheck', ".mitem[aria-checked='true'] .mcheck", '.mitem:focus-visible',
     ]);
   });
 
   it('every rule equals the Liquid Climate rule, apart from the documented differences', () => {
     for (const [key, list] of core) {
-      const lcKey = LC_KEY[key] ?? key;
+      const lcKey = LC_KEY[key] ?? lcKeyOf(key);
       expect(lc.has(lcKey), `${key} is not in the Liquid Climate menu`).toBe(true);
       const expected = lc.get(lcKey)!.filter((d) => !(DROPPED[key] ?? []).includes(d));
       const added = ADDED[key] ?? [];
@@ -185,9 +204,10 @@ describe('menuStyles (P3-CHO-11): the Liquid Climate menu rows', () => {
     expect(spec(SELECTED)).toEqual([0, 3, 0]);
     expect(spec(".mitem[aria-checked='true']")).toEqual([0, 2, 0]);
     expect(cmp(spec(SELECTED), spec(hover))).toBeGreaterThanOrEqual(0);
-    // Equal specificity: the selected rule must come after the hover rule.
+    // Equal specificity (@media adds none): the selected rule must come after the hover rule.
     const keys = [...core.keys()];
-    expect(keys.indexOf(SELECTED)).toBeGreaterThan(keys.indexOf(hover));
+    expect(keys.indexOf(`${HOVER}${hover}`)).toBeGreaterThan(-1);
+    expect(keys.indexOf(SELECTED)).toBeGreaterThan(keys.indexOf(`${HOVER}${hover}`));
     expect(core.get(SELECTED)).toEqual(['background: var(--lc-menu-pill-on)', 'box-shadow: inset 0 0 0 1px var(--lc-btn-on-edge)']);
   });
 

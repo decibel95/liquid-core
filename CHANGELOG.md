@@ -5,6 +5,22 @@ All notable changes to liquid-core. The format follows [Keep a Changelog](https:
 While liquid-core is 0.x, a minor bump marks any visual change (a token value, a style, an icon path) or an API break, and a patch bump marks non-visual fixes only. Every visual change is listed under `### Changed` with the token name and the old and new value.
 
 <!-- #region entries -->
+## 0.6.0
+
+Touch fixes for phones. Some styles change, so this is a minor version.
+
+### Changed
+- `glassTokens` sets `-webkit-tap-highlight-color` on `:host`: was the browser default (a square highlight box on a tap, for example in the Android WebView of the Home Assistant Companion app), now `transparent`. Every card and the sheet inherit it.
+- The sheet header buttons `.close`, `.history` and `.act` press in like the card power button (dialChrome `.press`): `:active:not(:disabled)` was no transform, now `transform: scale(0.93)`; `transition` was none, now `transform 0.28s cubic-bezier(0.3, 1.7, 0.5, 1), background-color 0.5s ease, border-color 0.5s ease`, so the `.act[aria-pressed]` background and border now fade over 0.5 s instead of switching at once. Under reduced motion the transition is `none`.
+- `.who:hover` (`clusterChrome`) and `.mitem:hover` (`menuStyles`): were always applied, now only under `@media (hover: hover)`, so a tap on a touch screen leaves no hover background.
+- `.lc-slider[role='switch']` `touch-action`: was `none`, now `pan-y`, so a vertical swipe that starts on an on/off switch scrolls the page (for touch and pen).
+- `SliderCallbacks.onEnd`: a pointer cancel was reported with the last previewed value, now with `null`. Core reports no value and drops its preview; a card that already wrote during previews decides itself what a cancel commits. A lost pointer capture still reports the last value.
+- A click on the sheet dialog closes it only after a pointer down and up on the backdrop itself, so a bare `element.click()` on the dialog no longer closes the sheet. Tests that close the sheet with `dialog.click()` must send `pointerdown` and `pointerup` on the dialog first.
+
+### Fixed
+- An on/off switch no longer toggles when a page scroll starts on it: a touch that moves more than 10 px before it lifts is not a tap, and the click a browser may send after it is ignored. A mouse drag still toggles, as before.
+- A mouse drag between the sheet content and the backdrop, either way, no longer closes the sheet. A tap or click on the backdrop still does.
+
 ## 0.5.0
 
 The 0.5.0 changes: the artwork backdrop, a horizontal and a read-only slider, eight media icons, a header slot and two hooks in the sheet, and the menu rows. Nothing existing changes visually.

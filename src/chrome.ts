@@ -769,7 +769,12 @@ export const clusterChrome = css`
     border-radius: 12px;
     transition: background-color 0.3s ease;
   }
-  .who:hover,
+  /* Hover only where a pointer can hover: on touch a tap would leave it painted. */
+  @media (hover: hover) {
+    .who:hover {
+      background: var(--lc-btn);
+    }
+  }
   .who:focus-visible {
     background: var(--lc-btn);
   }
@@ -970,8 +975,11 @@ export const menuStyles = css`
     text-align: left;
     cursor: pointer;
   }
-  .mitem:hover:not([aria-disabled='true']) {
-    background: var(--lc-menu-hover);
+  /* Hover only where a pointer can hover: on touch a tap would leave it painted. */
+  @media (hover: hover) {
+    .mitem:hover:not([aria-disabled='true']) {
+      background: var(--lc-menu-hover);
+    }
   }
   .mitem[aria-disabled='true'] {
     cursor: default;

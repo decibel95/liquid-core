@@ -38,8 +38,8 @@ const fill = (el: TestSlider) => el.shadowRoot!.querySelector('.lc-slider-fill')
 const attr = (el: TestSlider, name: string) => pill(el).getAttribute(name);
 const of = (el: TestSlider, kind: string) => el.calls.filter((c) => c[0] === kind);
 
-function pointer(el: TestSlider, type: string, clientY: number, pointerId = 1) {
-  pill(el).dispatchEvent(new PointerEvent(type, { pointerId, clientY, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));
+function pointer(el: TestSlider, type: string, clientY: number, pointerId = 1, pointerType = 'touch') {
+  pill(el).dispatchEvent(new PointerEvent(type, { pointerId, clientY, button: 0, pointerType, bubbles: true, cancelable: true }));
 }
 async function key(el: TestSlider, k: string, up = true) {
   pill(el).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -207,6 +207,23 @@ describe('relative drag (CHO-8, gate 2)', () => {
     expect(of(el, 'end')).toEqual([['end', null, 'pointer']]);
   });
 
+  it('pointer cancel ends a moved drag with null and clears the preview; the same drag with pointer up commits (0.6.0)', async () => {
+    const el = await mount({ value: 40 });
+    pointer(el, 'pointerdown', 100);
+    pointer(el, 'pointermove', 72); // +10 %
+    pointer(el, 'pointercancel', 72);
+    await el.updateComplete;
+    expect(of(el, 'preview')).toEqual([['preview', 50, 'pointer']]);
+    expect(of(el, 'end')).toEqual([['end', null, 'pointer']]);
+    expect(el.slider.preview).toBeUndefined();
+    expect(fill(el).style.height).toBe('40%');
+    const up = await mount({ value: 40 });
+    pointer(up, 'pointerdown', 100);
+    pointer(up, 'pointermove', 72);
+    pointer(up, 'pointerup', 72);
+    expect(of(up, 'end')).toEqual([['end', 50, 'pointer']]);
+  });
+
   it('a drag cut off by removing the card still ends, so the queue is released', async () => {
     const el = await mount({ value: 40 });
     pointer(el, 'pointerdown', 100);
@@ -241,12 +258,57 @@ describe('on/off-only light (TOK-8, Q6)', () => {
     expect(of(el, 'toggle')).toEqual([['toggle', true]]);
   });
 
-  it('a drag counts as a tap and toggles, with no preview', async () => {
+  it('a mouse drag counts as a tap and toggles, with no preview (Q6)', async () => {
     const el = await mount({ kind: 'toggle', on: true, label: 'Entrance' });
-    pointer(el, 'pointerdown', 250);
-    pointer(el, 'pointermove', 20);
-    pointer(el, 'pointerup', 20);
+    pointer(el, 'pointerdown', 250, 1, 'mouse');
+    pointer(el, 'pointermove', 20, 1, 'mouse');
+    pointer(el, 'pointerup', 20, 1, 'mouse');
     expect(el.calls).toEqual([['toggle', false]]);
+  });
+
+  it('touch: moving beyond the 10 px slop is a scroll and does not toggle; the next tap does (0.6.0)', async () => {
+    const el = await mount({ kind: 'toggle', on: false, label: 'Entrance' });
+    pointer(el, 'pointerdown', 250);
+    pointer(el, 'pointermove', 220); // 30 px
+    pointer(el, 'pointerup', 220);
+    expect(el.calls).toEqual([]);
+    pointer(el, 'pointerdown', 100);
+    pointer(el, 'pointerup', 100);
+    expect(el.calls).toEqual([['toggle', true]]);
+  });
+
+  it('touch: a tap with a wobble inside the slop toggles exactly once (0.6.0)', async () => {
+    const el = await mount({ kind: 'toggle', on: false, label: 'Entrance' });
+    pointer(el, 'pointerdown', 100);
+    pointer(el, 'pointermove', 106);
+    pointer(el, 'pointerup', 106);
+    pill(el).click(); // the click that follows the pointer up must not toggle again
+    expect(el.calls).toEqual([['toggle', true]]);
+  });
+
+  it('touch: a click the browser sends after a moved touch does not toggle (0.6.0)', async () => {
+    const el = await mount({ kind: 'toggle', on: false, label: 'Entrance' });
+    const at = (type: string, clientX: number) =>
+      pill(el).dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY: 100, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));
+    at('pointerdown', 100);
+    at('pointermove', 112); // 12 px: beyond our slop, inside a browser click slop of about 15 px
+    at('pointerup', 112);
+    pill(el).click();
+    expect(el.calls).toEqual([]);
+  });
+
+  it('pen: a horizontal drag the browser does not take still toggles (Q6)', async () => {
+    const el = await mount({ kind: 'toggle', on: true, label: 'Entrance' });
+    const at = (type: string, clientX: number) =>
+      pill(el).dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY: 100, button: 0, pointerType: 'pen', bubbles: true, cancelable: true }));
+    at('pointerdown', 20);
+    at('pointermove', 80);
+    at('pointerup', 80);
+    expect(el.calls).toEqual([['toggle', false]]);
+  });
+
+  it('touch: the switch lets the browser take vertical pans (touch-action pan-y, 0.6.0)', () => {
+    expect(flat(sliderStyles.cssText)).toContain(".lc-slider[role='switch'] { touch-action: pan-y;");
   });
 
   it('pointer cancel does not toggle', async () => {
@@ -643,14 +705,18 @@ describe('horizontal relative drag (clientX over the width)', () => {
     expect(of(el, 'end')).toEqual([['end', 20, 'pointer']]);
   });
 
-  for (const end of ['pointercancel', 'lostpointercapture']) {
-    it(`${end} ends the gesture with the last value (as the prototype)`, async () => {
+  // 0.6.0: a pointer cancel (the browser took the gesture) ends with null; a lost capture keeps the last value.
+  for (const [end, value] of [
+    ['pointercancel', null],
+    ['lostpointercapture', 50],
+  ] as const) {
+    it(`${end} ends the gesture with ${value === null ? 'null' : 'the last value'}`, async () => {
       const el = await mountH({ value: 40 });
       pointerX(el, 'pointerdown', 100);
       pointerX(el, 'pointermove', 120);
       pointerX(el, end, 120);
       await el.updateComplete;
-      expect(of(el, 'end')).toEqual([['end', 50, 'pointer']]);
+      expect(of(el, 'end')).toEqual([['end', value, 'pointer']]);
       expect(fill(el).classList.contains('still')).toBe(false);
       pointerX(el, 'pointermove', 180); // no gesture any more
       expect(of(el, 'preview')).toHaveLength(1);

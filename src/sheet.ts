@@ -91,6 +91,7 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
     this._returnTo = returnTo;
     this._config = config;
     this._content = content;
+    this._downOnBackdrop = this._upOnBackdrop = false;
     await this.updateComplete;
     // Closed (or closed and opened again) while this call awaited: showing the dialog now would leave it open and empty.
     if (this._content !== content) return;
@@ -248,9 +249,32 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
     }
   };
 
-  /** A click that lands on the dialog itself, not its content, is a click on the backdrop. */
+  /** Whether the last pointer down and pointer up landed on the dialog itself (the backdrop), not its content. */
+  private _downOnBackdrop = false;
+  private _upOnBackdrop = false;
+
+  private _onPointerDown = (e: PointerEvent) => {
+    this._downOnBackdrop = e.target === e.currentTarget;
+    this._upOnBackdrop = false;
+  };
+
+  private _onPointerUp = (e: PointerEvent) => {
+    this._upOnBackdrop = e.target === e.currentTarget;
+  };
+
+  private _onPointerCancel = () => {
+    this._downOnBackdrop = this._upOnBackdrop = false;
+  };
+
+  /**
+   * A click that lands on the dialog itself, not its content, is a click on the backdrop. It closes only when the
+   * pointer went down and came up there too: a mouse drag between the card and the backdrop, either way, keeps the
+   * sheet open (the browser targets that click at the dialog, the common ancestor).
+   */
   private _onClick = (e: MouseEvent) => {
-    if (e.target === e.currentTarget) this.close();
+    const backdrop = this._downOnBackdrop && this._upOnBackdrop;
+    this._downOnBackdrop = this._upOnBackdrop = false;
+    if (backdrop && e.target === e.currentTarget) this.close();
   };
 
   protected override render() {
@@ -263,6 +287,9 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
       @cancel=${this._onCancel}
       @close=${this._closed}
       @keydown=${this._onKey}
+      @pointerdown=${this._onPointerDown}
+      @pointerup=${this._onPointerUp}
+      @pointercancel=${this._onPointerCancel}
       @click=${this._onClick}
     >
       ${this._content ? html`<div class="frame">${this._content}</div>` : nothing}
@@ -349,6 +376,16 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
         cursor: pointer;
         background: var(--lc-btn);
         border: 1px solid var(--lc-btn-edge);
+        /* The press of the card's power button (dialChrome .press), so header buttons answer a tap the same way. */
+        transition:
+          transform 0.28s cubic-bezier(0.3, 1.7, 0.5, 1),
+          background-color 0.5s ease,
+          border-color 0.5s ease;
+      }
+      .close:active:not(:disabled),
+      .history:active:not(:disabled),
+      .act:active:not(:disabled) {
+        transform: scale(0.93);
       }
       .close:focus-visible,
       .history:focus-visible,
@@ -363,6 +400,11 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
       @media (prefers-reduced-motion: reduce) {
         dialog[open] {
           animation: none;
+        }
+        .close,
+        .history,
+        .act {
+          transition: none;
         }
       }
     `,

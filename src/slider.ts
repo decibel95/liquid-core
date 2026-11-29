@@ -15,7 +15,9 @@ import { SLIDER } from './tokens';
  *   End 100 %, Down from 1 % turns off). aria-valuenow is max(1, round(value)) while on, 0 when off.
  * - `position`: a 0 to 100 position along the pill with no off (White: kelvin position, Colour: hue
  *   position). Arrows 1, Page Up/Down 10, Home 0, End 100. The caller supplies the value text.
- * - `toggle` (TOK-8): on/off-only lights. Full or empty, role switch. A tap, a drag (Q6), Space or Enter toggles.
+ * - `toggle` (TOK-8): on/off-only lights. Full or empty, role switch. A tap, a mouse drag (Q6), Space or Enter
+ *   toggles. Since 0.6.0 a touch that moves beyond TAP_SLOP is a scroll, not a tap, and does not toggle; the switch
+ *   also lets the browser take vertical pans (touch-action pan-y, touch and pen), which end in a pointer cancel.
  *
  * Drag is relative (CHO-8, gate 2): the value moves by the pointer delta from the grab point, so a tap
  * without movement changes nothing. The controller never writes: it reports gestures through callbacks so
@@ -35,9 +37,9 @@ export interface SliderCallbacks {
   onStart?(source: SliderSource): void;
   /** Every value change inside a gesture (each pointer move that moves the value, each key step). 0 to `max` (100); for `level` 0 is off. */
   onPreview?(value: number, source: SliderSource): void;
-  /** The gesture ends (pointer up or cancel, key up, blur). `value` is the last previewed value, or null when nothing changed. Cards call release(). */
+  /** The gesture ends (pointer up or cancel, key up, blur). `value` is the last previewed value, or null when nothing changed or the pointer was cancelled (core reports no value and drops its preview; a card that already wrote during previews decides itself what a cancel commits). Cards call release(). */
   onEnd?(value: number | null, source: SliderSource): void;
-  /** The `toggle` kind: the next on state after a tap, a drag, Space or Enter. */
+  /** The `toggle` kind: the next on state after a tap, a mouse drag, Space or Enter. */
   onToggle?(next: boolean): void;
 }
 
@@ -112,6 +114,8 @@ const KEYS_LEVEL = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'PageUp',
 const REDUCED = '(prefers-reduced-motion: reduce)';
 const rtl = (el: Element): boolean => getComputedStyle(el).direction === 'rtl';
 const maxOf = (v: SliderView): number => v.max ?? 100;
+/** How far (px) a touch on the switch may move before it counts as a scroll instead of a tap. */
+const TAP_SLOP = 10;
 
 /**
  * Pointer, keyboard and motion state of one slider. Create it in the card's constructor
@@ -131,6 +135,8 @@ export class SliderController implements ReactiveController {
   private drag: Drag | undefined;
   private key: { start: number; last: number; moved: boolean; rtl: boolean } | undefined;
   private tap: number | undefined;
+  /** Touch only: where the switch tap started, and whether it has moved beyond TAP_SLOP since. */
+  private tapFrom: { x: number; y: number; moved: boolean } | undefined;
   private tapAt = -Infinity;
   private mq: MediaQueryList | undefined;
 
@@ -207,6 +213,7 @@ export class SliderController implements ReactiveController {
     }
     if (v.kind === 'toggle') {
       this.tap = e.pointerId;
+      this.tapFrom = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, moved: false } : undefined;
       return;
     }
     this.endKey();
@@ -222,6 +229,8 @@ export class SliderController implements ReactiveController {
 
   /** @internal */
   onPointerMove = (e: PointerEvent): void => {
+    const t = this.tapFrom;
+    if (t && e.pointerId === this.tap && Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP) t.moved = true;
     const d = this.drag;
     const v = this.view;
     if (!d || !v || e.pointerId !== d.id) return;
@@ -236,29 +245,38 @@ export class SliderController implements ReactiveController {
     this.emit(value, 'pointer');
   };
 
-  /** @internal Pointer up: ends a drag, or toggles the `toggle` kind (a drag counts as a tap there, Q6). */
+  /**
+   * @internal Pointer up: ends a drag, or toggles the `toggle` kind. Q6 (a drag counts as a tap) holds for the mouse,
+   * and for a pen drag the browser does not take: touch-action pan-y applies to the pen too, so a vertical pen drag pans
+   * the page and ends in a pointer cancel. Since 0.6.0 a touch that moved beyond TAP_SLOP is a scroll and does not
+   * toggle. A pointer cancel never toggles and ends a drag with onEnd(null): core reports no value and drops its preview.
+   */
   onPointerUp = (e: PointerEvent): void => {
     if (this.tap !== undefined && e.pointerId === this.tap) {
+      const moved = !!this.tapFrom?.moved;
       this.tap = undefined;
+      this.tapFrom = undefined;
+      if (e.type !== 'pointerup') return;
+      // Also after a moved touch: the click a browser may still send (its own slop can be wider) must not toggle.
+      this.tapAt = Date.now();
       const v = this.usable();
-      if (v && e.type === 'pointerup') {
-        this.tapAt = Date.now();
-        this.callbacks.onToggle?.(!v.on);
-      }
+      if (v && !moved) this.callbacks.onToggle?.(!v.on);
       return;
     }
-    if (this.drag && e.pointerId === this.drag.id) this.endPointer();
+    if (this.drag && e.pointerId === this.drag.id) this.endPointer(e.type === 'pointercancel');
   };
 
-  private endPointer(): void {
+  /** Ends the pointer gesture. `cancelled` (pointer cancel) reports no value (onEnd(null)) and drops the preview. */
+  private endPointer(cancelled = false): void {
     this.tap = undefined;
+    this.tapFrom = undefined;
     const d = this.drag;
     if (!d) return;
     this.drag = undefined;
     this.preview = undefined;
     this.setDragging(false);
     this.host.requestUpdate();
-    this.callbacks.onEnd?.(d.moved ? d.last : null, 'pointer');
+    this.callbacks.onEnd?.(d.moved && !cancelled ? d.last : null, 'pointer');
   }
 
   /** @internal Click without a pointer gesture (assistive tech, element.click()) toggles the switch. */
@@ -374,6 +392,7 @@ export const sliderStyles = css`
     cursor: ns-resize;
   }
   .lc-slider[role='switch'] {
+    touch-action: pan-y;
     cursor: pointer;
   }
   .lc-slider[aria-disabled='true'] {

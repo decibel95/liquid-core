@@ -6,6 +6,10 @@ import { GLASS, MENU_GLASS } from './glass';
  * Shared by every card so they all follow look.glass the same way.
  */
 export const glassTokens = css`
+  /* No square tap flash over rounded controls on touch (Android WebView paints one by default). It inherits. */
+  :host {
+    -webkit-tap-highlight-color: transparent;
+  }
   .g-dark {
     --lc-fg: ${unsafeCSS(GLASS.dark.fg)};
     --lc-fg2: ${unsafeCSS(GLASS.dark.fg2)};

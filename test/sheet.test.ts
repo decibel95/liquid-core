@@ -2,9 +2,11 @@
 /// <reference types="vite/client" />
 import { LitElement, html } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dialChrome } from '../src/chrome';
 import { ICONS } from '../src/icons';
 import { LiquidSheetBase, type SheetConfig } from '../src/sheet';
 import type { HomeAssistant } from '../src/types';
+import { cssRules } from './helpers/css-rules';
 
 // The test defines its own tag: core never does.
 class TestContent extends LitElement {
@@ -232,6 +234,84 @@ describe('LiquidSheetBase', () => {
     const css = (LiquidSheetBase.styles as { cssText: string }[]).map((s) => s.cssText).join('\n');
     expect(css).toMatch(/dialog\.m-minimal\[open\]\s*\{\s*animation:\s*none/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*dialog\[open\]\s*\{\s*animation:\s*none/);
+  });
+
+  it('the header buttons press like the card power button (dialChrome .press), also under reduced motion (0.6.0)', () => {
+    const css = (LiquidSheetBase.styles as { cssText: string }[]).map((s) => s.cssText).join('\n');
+    const sheet = cssRules(css);
+    const chrome = cssRules(dialChrome.cssText);
+    const transition = chrome.get('.press')!.find((d) => d.startsWith('transition:'))!;
+    expect(transition).toBe('transition: transform 0.28s cubic-bezier(0.3, 1.7, 0.5, 1), background-color 0.5s ease, border-color 0.5s ease');
+    for (const b of ['.close', '.history', '.act']) {
+      expect(sheet.get(b), b).toContain(transition);
+      expect(sheet.get(`${b}:active:not(:disabled)`), b).toEqual(chrome.get('.press:active:not(:disabled)'));
+      expect(sheet.get(`@media (prefers-reduced-motion: reduce) | ${b}`), b).toEqual(chrome.get('@media (prefers-reduced-motion: reduce) | .press'));
+    }
+  });
+
+  describe('backdrop click (0.6.0)', () => {
+    const ptr = (type: string, t: Element, pointerType: string) => t.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, composed: true }));
+    const click = (t: Element) => t.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    async function opened() {
+      const el = await mount();
+      await el.open(config());
+      await el.updateComplete;
+      return { el, dialog: el.shadowRoot!.querySelector('dialog')!, content: el.shadowRoot!.querySelector('test-sheet-content')! };
+    }
+    // A press that goes down on `from`, comes up on `to`, and clicks the dialog (the common ancestor, or the backdrop).
+    function press(dialog: Element, from: Element, to: Element, pointerType = 'mouse') {
+      ptr('pointerdown', from, pointerType);
+      ptr('pointerup', to, pointerType);
+      click(dialog);
+    }
+
+    it('a touch tap on the backdrop closes the sheet', async () => {
+      const { el, dialog } = await opened();
+      press(dialog, dialog, dialog, 'touch');
+      expect(el.isOpen).toBe(false);
+    });
+
+    it('a mouse press on the backdrop closes the sheet', async () => {
+      const { el, dialog } = await opened();
+      press(dialog, dialog, dialog);
+      expect(el.isOpen).toBe(false);
+    });
+
+    it('a mouse drag from the card to the backdrop keeps the sheet open; a later backdrop press closes', async () => {
+      const { el, dialog, content } = await opened();
+      press(dialog, content, dialog);
+      expect(el.isOpen).toBe(true);
+      press(dialog, dialog, dialog);
+      expect(el.isOpen).toBe(false);
+    });
+
+    it('a mouse drag from the backdrop into the card keeps the sheet open', async () => {
+      const { el, dialog, content } = await opened();
+      press(dialog, dialog, content);
+      expect(el.isOpen).toBe(true);
+    });
+
+    it('a pointer cancel clears a backdrop press, so a later click alone does not close', async () => {
+      const { el, dialog } = await opened();
+      ptr('pointerdown', dialog, 'touch');
+      ptr('pointerup', dialog, 'touch');
+      ptr('pointercancel', dialog, 'touch');
+      click(dialog);
+      expect(el.isOpen).toBe(true);
+    });
+
+    it('a backdrop press left over from before a close does not survive into the next open', async () => {
+      const { el, dialog } = await opened();
+      ptr('pointerdown', dialog, 'mouse');
+      ptr('pointerup', dialog, 'mouse');
+      el.close(); // closed another way before the click arrived
+      await el.updateComplete;
+      await el.open(config());
+      await el.updateComplete;
+      expect(el.isOpen).toBe(true);
+      click(el.shadowRoot!.querySelector('dialog')!);
+      expect(el.isOpen).toBe(true);
+    });
   });
 
   it('the dialog sets the Liquid font stack itself', () => {

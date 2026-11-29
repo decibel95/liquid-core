@@ -9,7 +9,7 @@ Released on npm as `@decibel95/liquid-core` from 0.1.1 on (0.1.0 was tagged but 
 - ESM only. Lit 3.2.1 is a peer dependency (exact pin, as the products).
 - liquid-core never calls `customElements.define` and never uses `@customElement`. Each product registers its own prefixed tags (`liquid-climate-*`, `liquid-home-*`). A test greps `src/` to keep it so.
 - Uniformity: every visual value a card draws comes from here. A new colour, icon style, size, radius, shadow, spacing or motion is first a named token in `tokens.ts` (with its approval item ID), never a literal in a component. A test checks that `slider.ts` and `focus.ts` contain no colour, px or duration literal.
-- Values copied from Liquid Climate 0.11.1 are held to it by a parity test (`test/fixtures/lc-0.11.1-tokens.json`). A visual change needs a new fixture and a minor version bump.
+- Values copied from Liquid Climate 0.11.1 are held to it by a parity test (`test/fixtures/lc-0.11.1-tokens.json`). A visual change needs a new fixture, or a documented mapping in the parity test when Liquid Climate itself did not change, and a minor version bump.
 
 ## API overview
 
@@ -138,7 +138,7 @@ class MyLightCard extends LitElement {
 ```
 
 - Kinds: `level` (brightness percent, 0 is off), `position` (White and Colour modes: a 0 to 100 position with no off; pass `valueText` for the kelvin or colour text and `stops` for the toned spectrum), `toggle` (TOK-8: on/off-only lights, role switch, full or empty).
-- Drag is relative (CHO-8): the value moves by the pointer delta from the grab point, so a tap without movement changes nothing (`onEnd(null)`). On a `toggle` a tap or a drag toggles (Q6). Pointer capture keeps the drag when the pointer leaves the pill.
+- Drag is relative (CHO-8): the value moves by the pointer delta from the grab point, so a tap without movement changes nothing (`onEnd(null)`). A pointer cancel (the browser took the gesture) ends with `onEnd(null)`: core reports no value and drops its preview; a card that already wrote during previews decides itself what a cancel commits. On a `toggle` a tap or a mouse drag toggles (Q6); a touch that moves more than 10 px is a scroll and does not toggle, and the switch lets the browser take vertical pans (`touch-action: pan-y`, which also applies to a pen, so a vertical pen drag pans and a horizontal one toggles). Pointer capture keeps the drag when the pointer leaves the pill.
 - Keys (CHO-8): arrows 1 %, Page Up and Page Down 10 %, Home 1 % (lowest on), End 100 %, Down from 1 % turns off. `position`: Home 0, End 100. `toggle`: Space and Enter. Key up ends the gesture, so the card's queue sends the final value.
 - Custom steps: `keyStep(cur, key)` returns the next value for a key (a fan steps by its `percentage_step`); `undefined` falls back to the steps above. `snap(value)` maps the value that `aria-valuenow` and `aria-valuetext` read out, before `valueText`; the fill still follows the pointer, and on `level` a snapped 0 reads "Off". Both are optional; `toggle` ignores `keyStep`.
 - ARIA: `role="slider"`, `aria-orientation="vertical"`, `aria-valuemin="0"`, `aria-valuemax="100"`, `aria-valuenow` = `max(1, round(value))` while on and 0 when off, `aria-valuetext` from core i18n ("45%", "Off", "Unavailable") or the caller's `valueText`, `aria-label` from the caller, `aria-disabled` when unavailable. The toggle has `role="switch"` and `aria-checked`.

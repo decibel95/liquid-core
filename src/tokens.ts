@@ -156,3 +156,42 @@ export const PILL_MODES = {
     { key: 'colour', icon: 'rainbow' },
   ],
 } as const;
+
+/**
+ * The sparkline (Liquid Home 0.5, P4-TOK-1 to 5, GD1 to GD15). One spec in three sizes: the card (body width x 64,
+ * P4-TOK-1; 64 is TILE.target), the tile (96 x 44 where the steps sit, P4-TOK-2) and the device row (64 x 24, P4-TOK-3).
+ * Every visual value is an approved gate 1 or gate 2 number; the rest are behaviour constants of the history module.
+ */
+export const SPARKLINE = {
+  /** P4-TOK-1: the width is the card body width. */
+  card: { height: 64 },
+  /** P4-TOK-2. */
+  tile: { width: 96, height: 44 },
+  /** P4-TOK-3. */
+  row: { width: 64, height: 24 },
+  /** P4-TOK-4: one stroke width at every size, round caps and joins, non-scaling. */
+  stroke: 2,
+  /** P4-TOK-5: plot box inset on every side. */
+  inset: 2,
+  /** GD7: the y span never shrinks below this many display steps (10 x 10^-dp). */
+  minSpanSteps: 10,
+  /** sparklineBuckets(width) = clamp(round(width / perPx), min, max). */
+  buckets: { perPx: 4, min: 24, max: 120 },
+  /** GD2: marker dot diameter and hairline width; GD1: a touch scrub starts after this horizontal move. */
+  scrub: { dot: 8, hairline: 1, touchSlop: 8 },
+  /** GD14: IntersectionObserver rootMargin; off screen a sparkline keeps its data but does not redraw. */
+  offscreenMargin: 120,
+  /** GD15: a released history key stays open (and keeps collecting) this long. */
+  graceMs: 5000,
+  /**
+   * GD6, GD15: the last line of a closed history key is kept this long (no subscription); an acquire of the key within
+   * it draws that line at once instead of the empty block (HA rebuilds a dashboard view after a restart).
+   */
+  warmMs: 60_000,
+  /** GD5, D-8: windows up to this many hours use the raw history stream, longer ones hourly statistics. */
+  rawMaxHours: 48,
+  /** Statistics refetch interval while acquired and visible. */
+  statsRefetchMs: 3_600_000,
+  /** D-29: raw rows kept per key, newest first. */
+  rowCap: 20_000,
+} as const;

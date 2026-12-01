@@ -117,9 +117,8 @@ const P3 = {
 } as const;
 
 describe('Liquid Home 0.4 icons (liquid-core 0.5.0)', () => {
-  it('follow moveDiagonal in order, ICONS has 42 keys', () => {
-    expect(Object.keys(ICONS).slice(34)).toEqual(Object.keys(P3));
-    expect(Object.keys(ICONS)).toHaveLength(42);
+  it('follow moveDiagonal in order, ICONS has 42 keys up to repeat1', () => {
+    expect(Object.keys(ICONS).slice(34, 42)).toEqual(Object.keys(P3));
   });
 
   for (const [key, file] of Object.entries(P3)) {
@@ -141,5 +140,48 @@ describe('ICONS.history', () => {
     const svg = lucide('history');
     expect(svg).toContain('@license lucide-static v0.460.0 - ISC');
     expect(ICONS.history).toBe(toIconPath(svg));
+  });
+});
+
+// Liquid Home 0.5 (liquid-core 0.7.0): the Lucide sources of the six P4-ICO icons, copied from the design archive
+// (liquid-home-design/lh05-canvas/calc/lucide/). The ICONS entries are added from them by the converter (plan 2.1.5).
+describe('Liquid Home 0.5 icon fixtures', () => {
+  it('thermometer, battery, wind, person-standing, lock and wifi are lucide-static 0.460.0 stroke SVGs', () => {
+    for (const n of ['thermometer', 'battery', 'wind', 'person-standing', 'lock', 'wifi']) {
+      const svg = lucide(n);
+      expect(svg, n).toContain('@license lucide-static v0.460.0 - ISC');
+      expect(svg, n).toContain('fill="none"');
+      expect(svg, n).toContain('stroke="currentColor"');
+      expect(() => toIconPath(svg), n).not.toThrow();
+    }
+  });
+});
+
+// Liquid Home 0.5 icons (P4-ICO-1 to 6), in ICONS order, with their Lucide file.
+const P4 = {
+  thermometer: 'thermometer',
+  battery: 'battery',
+  wind: 'wind',
+  personStanding: 'person-standing',
+  lock: 'lock',
+  wifi: 'wifi',
+} as const;
+
+describe('Liquid Home 0.5 icons (liquid-core 0.7.0)', () => {
+  it('follow repeat1 in order, ICONS has 48 keys', () => {
+    expect(Object.keys(ICONS).slice(42)).toEqual(Object.keys(P4));
+    expect(Object.keys(ICONS)).toHaveLength(48);
+  });
+
+  for (const [key, file] of Object.entries(P4)) {
+    it(`${key} is Lucide ${file}`, () => {
+      const svg = lucide(file);
+      expect(svg).toContain('@license lucide-static v0.460.0 - ISC');
+      expect(ICONS[key as keyof typeof P4]).toBe(toIconPath(svg));
+    });
+  }
+
+  it('lock is the converter output (V13 where the gate 1 board shows v-7: same shape)', () => {
+    expect(ICONS.lock).toContain('V13a2');
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openHistory } from '../src/navigate';
+import { openHistory, openHistoryFor } from '../src/navigate';
 
 describe('openHistory', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -35,5 +35,44 @@ describe('openHistory', () => {
     expect(ev!.bubbles).toBe(true);
     expect(ev!.composed).toBe(true);
     expect(ev!.detail).toEqual({ replace: false });
+  });
+});
+
+describe('openHistoryFor', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens the device history: /history?device_id=<id>', () => {
+    window.history.replaceState(null, '', '/lovelace/1');
+    const push = vi.spyOn(window.history, 'pushState');
+    openHistoryFor(document.body, { device_id: 'abc123' });
+    expect(push).toHaveBeenCalledWith({ from: '/lovelace/1' }, '', '/history?device_id=abc123');
+  });
+
+  it('encodes keys and values and repeats the key of an array, in order', () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    openHistoryFor(document.body, { entity_id: ['light.a b', 'light.c&d'], 'x y': '1=2' });
+    expect(push.mock.calls[0][2]).toBe('/history?entity_id=light.a%20b&entity_id=light.c%26d&x%20y=1%3D2');
+  });
+
+  it('fires location-changed after pushState, as openHistory', () => {
+    const order: string[] = [];
+    vi.spyOn(window.history, 'pushState').mockImplementation(() => void order.push('push'));
+    let ev: CustomEvent | undefined;
+    const on = (e: Event) => {
+      order.push('event');
+      ev = e as CustomEvent;
+    };
+    window.addEventListener('location-changed', on);
+    openHistoryFor(document.body, { device_id: 'd' });
+    window.removeEventListener('location-changed', on);
+    expect(order).toEqual(['push', 'event']);
+    expect([ev!.bubbles, ev!.composed, ev!.detail]).toEqual([true, true, { replace: false }]);
+  });
+
+  it('openHistory is openHistoryFor with entity_id: the same URL', () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    openHistory(document.body, 'climate.x y');
+    openHistoryFor(document.body, { entity_id: 'climate.x y' });
+    expect(push.mock.calls[0]).toEqual(push.mock.calls[1]);
   });
 });

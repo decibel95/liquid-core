@@ -5,6 +5,27 @@ All notable changes to liquid-core. The format follows [Keep a Changelog](https:
 While liquid-core is 0.x, a minor bump marks any visual change (a token value, a style, an icon path) or an API break, and a patch bump marks non-visual fixes only. Every visual change is listed under `### Changed` with the token name and the old and new value.
 
 <!-- #region entries -->
+## 0.7.0
+
+The 0.7.0 changes: shared history loading, the sparkline, threshold colours, the class icon map, six icons and the `core.spark.*` strings, for the Liquid Home sensor and device cards. Two styles change (below), so this is a minor version.
+
+### Added
+- History module (`src/history/`): `HistoryHub` (one hub per `hass.connection`; `acquire(request, onChange)` returns `release()`, refcounted keys with a `SPARKLINE.graceMs` grace that keeps collecting live points, a warm cache that keeps the last line of a closed key for `SPARKLINE.warmMs` (60 s, no subscription) so a card that Home Assistant recreates after a restart draws its line at once instead of an empty block, rebuild with a fresh `start_time` on the connection's `ready`, stale unsubscribes dropped on `disconnected`, retry when `history` loads, 20,000 row cap per key), `SparklineController` (Lit controller: acquires on connect and on entity or window change, `value`, `points(width)`, off-screen skip with one `IntersectionObserver` per document), `downsample` and `sparklineBuckets`, the stream and statistics helpers `historyStreamRequest`, `stateValue`, `compressedToPoint`, `mergeStreamMessage`, `expireSeries`, `statisticsTypes`, `statisticsRequest`, `statisticsToPoints`, `fetchStatisticsSeries`, and `HISTORY_HOURS`, `seriesWindow`, `seriesKey`.
+- History types: `SeriesPoint`, `SeriesSnapshot`, `SeriesRequest`, `SeriesWindow`, `SeriesSource`, `SeriesStatus`, `SeriesListener`, `SparklineControllerOptions`, `DownsampleMode`, `DownsampleOptions`, `CompressedState`, `HistoryStreamMessage`, `HistoryStreamRequest`, `StreamSeries`, `StatisticsType`, `StatisticsRow`, `StatisticsResponse`, `StatisticsRequest`.
+- Sparkline (`src/sparkline.ts`): `renderSparkline`, `sparklineStyles`, `sparklineScale`, `sparklineBox`, `sparklinePath`, `sparklineValueAt`, `sparklineLabel`, `SparklineScrub` (pointer, touch with an 8 px slop, keyboard, live region) and the types `SparklineSize`, `SparklineBox`, `SparklineDomain`, `SparklineLabelOptions`, `SparklineScrubOptions`, `RenderSparklineOptions`.
+- Threshold colours (`src/threshold.ts`): `THRESHOLD`, `thresholdColour(band, glass)`, `ALERT_CLASSES`, `bandMotion` and the type `ThresholdBand`.
+- Class icons (`src/class-icons.ts`): `CLASS_ICONS`, `classIcon(domain, deviceClass)` and the type `ClassIconDomain`.
+- `SPARKLINE` token group (including the behaviour constants `graceMs`, `warmMs`, `rawMaxHours`, `statsRefetchMs` and `rowCap`) and `TILE.target` (64, the `.target` width literal of `tileChrome` as a token; same value, no visual change).
+- `chipStyles`: the chip rules of `dialChrome`, moved unchanged into their own export so a card can use them without the dial chrome.
+- Icon keys in `ICONS`, Lucide 0.460.0 in the existing line style, appended after `repeat1`: `thermometer`, `battery`, `wind`, `personStanding`, `lock` and `wifi`. `IconKey` is exported.
+- `openHistoryFor(el, query)`: opens Home Assistant's history page with any query, the same way as `openHistory` (for example `{ device_id: id }` for a device's history); an array value repeats its key. `openHistory(el, entityId)` now calls it, with an unchanged URL.
+- Strings `core.spark.range`, `flat`, `since`, `gaps`, `unknownSince`, `empty`, `hour`, `hours`, `days`, `scrub` and `live` in the six core languages.
+- Types: `HaConnectionLike` (with `subscribeMessage`, `sendMessagePromise`, `addEventListener`, `removeEventListener` and the optional `connected`), `HaConnectionEvent`, `HassValuePart`, `HomeAssistant.connection`, `HomeAssistant.config.components`, `HomeAssistant.config.time_zone`, `HomeAssistant.locale.time_zone`, `HomeAssistant.formatEntityStateToParts`, `HassDevice.parent_device_id` and `HassDevice.disabled_by`. All optional, so existing consumers compile unchanged.
+
+### Changed
+- `focusRing` gains the selector `[role='img'][tabindex='0']:focus-visible` in the offset 2 group (the focusable card sparkline). No existing element matches it, so nothing existing changes.
+- `menuStyles` `.mitem` `text-align`: was `left`, now `start`. A visual change in right-to-left layouts only; `test/chrome.test.ts` lists it as a documented difference from Liquid Climate.
+
 ## 0.6.0
 
 Touch fixes for phones. Some styles change, so this is a minor version.

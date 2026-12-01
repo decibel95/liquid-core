@@ -43,6 +43,54 @@ export interface HassDevice {
   model?: string | null;
   via_device_id?: string | null;
   area_id?: string | null;
+  /** The parent of a child device (HA 2026.9 and newer, research-ha 6.1); absent or null on a top level device. */
+  parent_device_id?: string | null;
+  /** Set when the device is disabled in the device registry (for example `user` or `integration`); null when enabled. */
+  disabled_by?: string | null;
+}
+
+/** The two connection events liquid-core listens to. */
+export type HaConnectionEvent = 'ready' | 'disconnected';
+
+/**
+ * The part of home-assistant-js-websocket's `Connection` (`hass.connection`) that liquid-core uses. Structural, so core has
+ * no dependency on that library; the real `Connection` of every HA frontend from 2025.1 (js-websocket 9.4.0) is assignable.
+ *
+ * Behaviour of the real connection that callers must respect (liquid-home-0.5-facts.md, js-websocket `lib/connection.ts`):
+ * - Always subscribe with `{ resubscribe: false }` and rebuild on `ready` yourself; library resubscription reuses the
+ *   original message, so a `history/stream` would come back with a stale `start_time`.
+ * - Never subscribe between `disconnected` and `ready`. On 9.4.0 such a subscribe has no socket to wait for, the send
+ *   error is swallowed and the promise never settles; wait for the `ready` event instead (9.8.0 and newer wait for the
+ *   socket themselves, waiting for `ready` is harmless there).
+ * - On 9.4.0 a `resubscribe: false` subscribe still pending at a disconnect never settles; on 9.8.0 and newer it rejects.
+ *   Drop it on `disconnected`, never await it, and ignore a late result.
+ * - On 9.4.0 an unsubscribe function of the old socket, called after the reconnect, sends the old id on the new socket
+ *   (ids restart at 1) and can cancel an unrelated new subscription. Drop every stored unsubscribe on `disconnected`
+ *   without calling it.
+ */
+export interface HaConnectionLike {
+  /**
+   * Send `msg` (it carries `type`) and call `callback` for every event the subscription delivers. Resolves to the
+   * unsubscribe function once HA has acknowledged the subscription; rejects with `{ code, message }` (for example
+   * `unknown_command` when the `history` integration is not loaded yet).
+   */
+  subscribeMessage<T>(
+    callback: (msg: T) => void,
+    msg: { type: string; [key: string]: unknown },
+    options?: { resubscribe?: boolean },
+  ): Promise<() => Promise<void>>;
+  /** One command and its result; rejects with `{ code, message }`. */
+  sendMessagePromise<T>(msg: { type: string; [key: string]: unknown }): Promise<T>;
+  /** The real Connection has this getter (js-websocket 9.4.0 and newer); without it the connection counts as up. */
+  readonly connected?: boolean;
+  addEventListener(event: HaConnectionEvent, listener: () => void): void;
+  removeEventListener(event: HaConnectionEvent, listener: () => void): void;
+}
+
+/** One part of a formatted state (`hass.formatEntityStateToParts`): the number, the unit, or the text between them. */
+export interface HassValuePart {
+  type: 'value' | 'unit' | 'literal';
+  value: string;
 }
 
 export interface HomeAssistant {
@@ -51,8 +99,23 @@ export interface HomeAssistant {
   devices: Record<string, HassDevice>;
   areas?: Record<string, HassArea>;
   floors?: Record<string, HassFloor>;
-  config: { unit_system: { temperature: string }; version?: string };
-  locale?: { language?: string; number_format?: string };
+  config: {
+    unit_system: { temperature: string };
+    version?: string;
+    /** Loaded integrations, for example `history` and `recorder` (HassConfig.components). */
+    components?: string[];
+    /** HA's configured IANA time zone, for example `Europe/Amsterdam` (HassConfig.time_zone). */
+    time_zone?: string;
+  };
+  locale?: {
+    language?: string;
+    number_format?: string;
+    /**
+     * The user's time zone mode (frontend `TimeZone` enum), not a zone name: `server` means `config.time_zone`, `local`
+     * means the browser's zone (D-27).
+     */
+    time_zone?: 'local' | 'server';
+  };
   themes?: { darkMode?: boolean } | unknown;
   selectedTheme?: unknown;
   language?: string;
@@ -60,8 +123,12 @@ export interface HomeAssistant {
   localize?(key: string, ...args: unknown[]): string;
   user?: { is_admin?: boolean };
   formatEntityState?(stateObj: HassEntity, state?: string): string;
+  /** The formatted state in parts (HA 2026.3 and newer; absent on 2025.1). */
+  formatEntityStateToParts?(stateObj: HassEntity, state?: string): HassValuePart[];
   formatEntityAttributeValue?(stateObj: HassEntity, attribute: string, value?: unknown): string;
   callWS?<T>(msg: Record<string, unknown>): Promise<T>;
+  /** The websocket connection (js-websocket `Connection`); what the history module subscribes on. */
+  connection?: HaConnectionLike;
   callService(
     domain: string,
     service: string,

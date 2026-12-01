@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core sparkline harness</title>
+    <style>
+      /* Page grounds as dev/slider.html and the prototype (CHO-14). Harness only, not shipped. */
+      body { margin: 0; padding: 24px 16px; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1; }
+      body.dark { background: #0b0e14; color: #f4f6fa; }
+      body.light { background: #e7e9ee; color: #10141b; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+      section { margin-bottom: 32px; }
+      .cap { font-size: 12px; opacity: 0.7; margin: 0 0 8px; max-width: 900px; }
+      .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+      .bar { display: flex; gap: 12px; align-items: center; margin: 0 0 24px; font-size: 12px; }
+      .bar a, .bar button { font: inherit; color: inherit; }
+      .spacer { height: 900px; }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core sparkline (plan 2.1.3), the three sizes on both glasses</h1>
+    <p class="cap">
+      Gate 1 Sparkline board values: card body width x 64 (354 x 64 on a 400 card, 274 x 64 on a 320 card, P4-TOK-1), tile 96 x 44
+      (P4-TOK-2), row 64 x 24 (P4-TOK-3), stroke 2 round caps and joins, non-scaling (P4-TOK-4), inset 2, gap breaks the line, one point
+      flat to now, isolated sample a dot, nothing drawn while loading (P4-TOK-5). Scrub dot 8 in the neutral, hairline 1 lc-track (GD2).
+      Focus ring offset 2, radius 12 (GD4). Measured values of this page are listed under each section.
+    </p>
+    <div class="bar">
+      <a id="glass-link" href="?glass=light">Switch glass</a>
+      <button id="live" type="button">Start live points (every 2 s)</button>
+      <span id="live-state"></span>
+    </div>
+    <section id="card"><p class="cap">Card size with scrub: Ramp on a 400 card (354 x 64), Grid power on a 320 card (274 x 64). Hover, press and drag, touch after an 8 px horizontal move, or Tab then Left, Right, Home, End, Escape.</p><div class="row"></div><p class="cap measured"></p></section>
+    <section id="sizes"><p class="cap">Tile 96 x 44 and device row 64 x 24 (role img, not focusable, no scrub): Ramp, Grid power, Threshold sensor.</p><div class="row"></div><p class="cap measured"></p></section>
+    <section id="states"><p class="cap">States: gap (hour 9 to 13 unavailable), one point (flat to now), isolated sample between gaps, unknown since 12:00, no history (box reserved, nothing drawn).</p><div class="row"></div></section>
+    <section id="autoscale"><p class="cap">Autoscale GD7 (prototype section 3): minimum span 10 display steps, centred on the window mean, shifted to keep the data inside. Box shown under each tile.</p><div class="row"></div></section>
+    <section id="stats"><p class="cap">168 h hourly statistics: drawn as the min and max envelope; scrub snaps to the hourly row, value the hour mean, min and max that hour (GD5 note, D-25).</p><div class="row"></div></section>
+    <section id="rtl" dir="rtl"><p class="cap">RTL: time still runs left to right, newest on the right, Right is newer (D-26).</p><div class="row"></div></section>
+    <div class="spacer"></div>
+    <script type="module" src="./sparkline.ts"></script>
+  </body>
+</html>

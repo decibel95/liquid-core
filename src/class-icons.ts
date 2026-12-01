@@ -1,0 +1,116 @@
+import type { IconKey } from './icons';
+
+/**
+ * Device class to icon key (plan 2.1.5, P4-ICO-7): all sensor and binary_sensor classes of the gate 1 Additions board.
+ * One icon for on and off. A class whose P4-ICO key is not in ICONS maps to its domain's fallback.
+ */
+
+/** The two domains with a class map. */
+export type ClassIconDomain = 'sensor' | 'binary_sensor';
+
+/** The map per domain; every value is a key of ICONS (test/class-icons.test.ts). */
+export const CLASS_ICONS: Readonly<Record<ClassIconDomain, Readonly<Record<string, IconKey>>>> = {
+  sensor: {
+    absolute_humidity: 'drop',
+    apparent_power: 'zap',
+    aqi: 'wind',
+    area: 'gauge',
+    atmospheric_pressure: 'gauge',
+    battery: 'battery',
+    blood_glucose_concentration: 'drop',
+    carbon_dioxide: 'wind',
+    carbon_monoxide: 'wind',
+    conductivity: 'zap',
+    current: 'zap',
+    data_rate: 'gauge',
+    data_size: 'gauge',
+    date: 'history',
+    distance: 'swingH',
+    duration: 'history',
+    energy: 'zap',
+    energy_distance: 'zap',
+    energy_storage: 'battery',
+    enum: 'gauge',
+    frequency: 'zap',
+    gas: 'flame',
+    humidity: 'drop',
+    illuminance: 'sun',
+    irradiance: 'sun',
+    moisture: 'drop',
+    monetary: 'gauge',
+    nitrogen_dioxide: 'wind',
+    nitrogen_monoxide: 'wind',
+    nitrous_oxide: 'wind',
+    ozone: 'wind',
+    ph: 'drop',
+    pm1: 'wind',
+    pm10: 'wind',
+    pm25: 'wind',
+    pm4: 'wind',
+    power: 'zap',
+    power_factor: 'zap',
+    precipitation: 'drop',
+    precipitation_intensity: 'drop',
+    pressure: 'gauge',
+    radon: 'wind',
+    reactive_energy: 'zap',
+    reactive_power: 'zap',
+    signal_strength: 'wifi',
+    sound_pressure: 'speaker',
+    speed: 'gauge',
+    sulphur_dioxide: 'wind',
+    temperature: 'thermometer',
+    temperature_delta: 'thermometer',
+    text: 'gauge',
+    timestamp: 'history',
+    uptime: 'history',
+    volatile_organic_compounds: 'wind',
+    volatile_organic_compounds_parts: 'wind',
+    voltage: 'zap',
+    volume: 'drop',
+    volume_flow_rate: 'drop',
+    volume_storage: 'drop',
+    water: 'drop',
+    weight: 'gauge',
+    wind_direction: 'wind',
+    wind_speed: 'wind',
+  },
+  binary_sensor: {
+    battery: 'battery',
+    battery_charging: 'battery',
+    carbon_monoxide: 'alert',
+    cold: 'snow',
+    connectivity: 'wifi',
+    door: 'door',
+    garage_door: 'door',
+    gas: 'flame',
+    glass_break: 'alert',
+    heat: 'flame',
+    light: 'sun',
+    lock: 'lock',
+    moisture: 'drop',
+    motion: 'personStanding',
+    moving: 'personStanding',
+    occupancy: 'house',
+    opening: 'door',
+    plug: 'zap',
+    power: 'power',
+    presence: 'house',
+    problem: 'alert',
+    running: 'play',
+    safety: 'alert',
+    smoke: 'alert',
+    sound: 'speaker',
+    tamper: 'alert',
+    update: 'rotateCw',
+    vibration: 'gauge',
+    window: 'door',
+  },
+};
+
+/** The icon of a class; an unknown or missing class gives `gauge` (sensor) or `none` (binary_sensor). */
+export function classIcon(domain: ClassIconDomain, deviceClass?: string | null): IconKey {
+  const map = CLASS_ICONS[domain];
+  if (deviceClass && Object.hasOwn(map, deviceClass)) return map[deviceClass];
+  return domain === 'sensor' ? 'gauge' : 'none';
+}

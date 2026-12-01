@@ -26,7 +26,10 @@ export function flatten(tree: Tree, prefix = ''): Record<string, string> {
 
 // ---- Core strings --------------------------------------------------------------
 
-/** What liquid-core's own components say (sheet close label, slider text, editor helpers), under `core.*`. */
+/**
+ * What liquid-core's own components say (sheet close label, slider text, editor helpers, the sparkline label and scrub
+ * text under `core.spark.*`), under `core.*`.
+ */
 const CORE: Record<Language, Tree> = {
   en: {
     close: 'Close',
@@ -34,6 +37,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Off',
     unavailable: 'Unavailable',
     percent: '{value}%',
+    spark: {
+      range: '{name}, {range}, from {min} to {max}',
+      flat: '{name}, {range}, constant at {value}',
+      since: '{name}, since {time}, constant at {value}',
+      gaps: ', with gaps',
+      unknownSince: ', unknown since {time}',
+      empty: '{name}, no history in the {range}',
+      hour: 'last hour',
+      hours: 'last {n} hours',
+      days: 'last {n} days',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Help: {section}',
       glass: 'Glass',
@@ -55,6 +71,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Uit',
     unavailable: 'Niet beschikbaar',
     percent: '{value}%',
+    spark: {
+      range: '{name}, {range}, van {min} tot {max}',
+      flat: '{name}, {range}, constant op {value}',
+      since: '{name}, sinds {time}, constant op {value}',
+      gaps: ', met onderbrekingen',
+      unknownSince: ', onbekend sinds {time}',
+      empty: '{name}, geen geschiedenis, {range}',
+      hour: 'afgelopen uur',
+      hours: 'afgelopen {n} uur',
+      days: 'afgelopen {n} dagen',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Help: {section}',
       glass: 'Glas',
@@ -76,6 +105,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Aus',
     unavailable: 'Nicht verfügbar',
     percent: '{value} %',
+    spark: {
+      range: '{name}, {range}, von {min} bis {max}',
+      flat: '{name}, {range}, konstant bei {value}',
+      since: '{name}, seit {time}, konstant bei {value}',
+      gaps: ', mit Lücken',
+      unknownSince: ', unbekannt seit {time}',
+      empty: '{name}, kein Verlauf, {range}',
+      hour: 'letzte Stunde',
+      hours: 'letzte {n} Stunden',
+      days: 'letzte {n} Tage',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Hilfe: {section}',
       glass: 'Glas',
@@ -97,6 +139,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Arrêt',
     unavailable: 'Indisponible',
     percent: '{value} %',
+    spark: {
+      range: '{name}, {range}, de {min} à {max}',
+      flat: '{name}, {range}, constant à {value}',
+      since: '{name}, depuis {time}, constant à {value}',
+      gaps: ', avec des interruptions',
+      unknownSince: ', inconnu depuis {time}',
+      empty: '{name}, aucun historique, {range}',
+      hour: 'dernière heure',
+      hours: '{n} dernières heures',
+      days: '{n} derniers jours',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Aide : {section}',
       glass: 'Verre',
@@ -118,6 +173,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Apagado',
     unavailable: 'No disponible',
     percent: '{value} %',
+    spark: {
+      range: '{name}, {range}, de {min} a {max}',
+      flat: '{name}, {range}, constante en {value}',
+      since: '{name}, desde {time}, constante en {value}',
+      gaps: ', con interrupciones',
+      unknownSince: ', desconocido desde {time}',
+      empty: '{name}, sin historial, {range}',
+      hour: 'última hora',
+      hours: 'últimas {n} horas',
+      days: 'últimos {n} días',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Ayuda: {section}',
       glass: 'Cristal',
@@ -139,6 +207,19 @@ const CORE: Record<Language, Tree> = {
     off: 'Spento',
     unavailable: 'Non disponibile',
     percent: '{value}%',
+    spark: {
+      range: '{name}, {range}, da {min} a {max}',
+      flat: '{name}, {range}, costante a {value}',
+      since: '{name}, da {time}, costante a {value}',
+      gaps: ', con interruzioni',
+      unknownSince: ', sconosciuto da {time}',
+      empty: '{name}, nessuna cronologia, {range}',
+      hour: 'ultima ora',
+      hours: 'ultime {n} ore',
+      days: 'ultimi {n} giorni',
+      scrub: '{time}, min {min}, max {max}',
+      live: '{value}, {time}',
+    },
     editor: {
       help: 'Aiuto: {section}',
       glass: 'Vetro',

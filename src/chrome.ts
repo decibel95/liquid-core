@@ -64,6 +64,8 @@ export const TILE = {
   value: { size: 24, weight: 300, letterSpacing: '-0.03em' },
   /** .step, round, liquid-climate-tile.ts:362 to 363. */
   step: 44,
+  /** .target width, liquid-climate-tile.ts:374 (P4-TOK-1: also the sparkline card height). */
+  target: 64,
 } as const;
 
 /** The badge, sized through HA's own badge theme tokens (src/cards/badge/liquid-climate-badge.ts). */
@@ -138,6 +140,51 @@ export const MENU = {
 const RADIUS = unsafeCSS(THEME_VARS.radius);
 const BLUR = unsafeCSS(THEME_VARS.blur);
 const FONT = unsafeCSS(LIQUID_FONT_STACK);
+
+/**
+ * The chip rules of dialChrome (`.chips`, `.chip`, `.chip .txt`, `.chip .k`, `.chip .v`, `.chip svg`), exported so a card
+ * that does not load dialChrome (the room card, which uses clusterChrome) draws the same chip. dialChrome interpolates
+ * it, so dialChrome.cssText is unchanged.
+ */
+export const chipStyles = css`.chips {
+    position: relative;
+    display: grid;
+    gap: 6px;
+  }
+  .chip {
+    height: ${DIAL.chip.height}px;
+    border-radius: ${DIAL.chip.radius}px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    min-width: 0;
+  }
+  .chip .txt {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .chip .k {
+    font-size: ${DIAL.chip.key}px;
+    color: var(--lc-fg3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip .v {
+    font-size: ${DIAL.chip.value}px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip svg {
+    flex: none;
+    opacity: 0.85;
+  }`;
 
 /**
  * Dial-family card chrome: the glass card `.lc`, header, power, mode buttons, chips, alert, unavailable text.
@@ -268,45 +315,7 @@ export const dialChrome = css`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .chips {
-    position: relative;
-    display: grid;
-    gap: 6px;
-  }
-  .chip {
-    height: ${DIAL.chip.height}px;
-    border-radius: ${DIAL.chip.radius}px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    text-align: left;
-    min-width: 0;
-  }
-  .chip .txt {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-  .chip .k {
-    font-size: ${DIAL.chip.key}px;
-    color: var(--lc-fg3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .chip .v {
-    font-size: ${DIAL.chip.value}px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .chip svg {
-    flex: none;
-    opacity: 0.85;
-  }
+  ${chipStyles}
 
   .alert {
     position: relative;
@@ -449,7 +458,7 @@ export const tileChrome = css`
     opacity: ${DISABLED_OPACITY};
   }
   .target {
-    width: 64px;
+    width: ${TILE.target}px;
     text-align: center;
     font-size: ${TILE.value.size}px;
     font-weight: ${TILE.value.weight};
@@ -927,7 +936,8 @@ export const clusterStyles = clusterChrome;
  * Menu rows: the inline choice list of the Liquid Climate sheet menu (src/ui/menu.ts), for a list drawn inside the
  * card's own glass. `.mpanel` holds an optional `.mhead` and a `.mgroup` of `.mitem` rows (usually buttons); each row
  * has a `.mlabel` (two lines, then an ellipsis) and an `svg.mcheck` with the MENU_CHECK path, shown only on the row
- * with `aria-checked='true'`. Every rule is the Liquid Climate rule with the same declarations, with four differences:
+ * with `aria-checked='true'`. Every rule is the Liquid Climate rule with the same declarations, with five differences:
+ * `.mitem` aligns its text with `start` where Liquid Climate has `left` (a visual change in right-to-left only),
  * the selected pill is `.mitem:is([role='radio'], [role='menuitemradio'])[aria-checked='true']` (Liquid Climate has
  * `[role='radio']` only; a switch row, which also carries aria-checked, still gets no pill, and the rule is as specific
  * as the hover rule and comes after it, so the selected row keeps its pill under the pointer), `.mpanel` has no `margin-bottom` (the spacing
@@ -972,7 +982,7 @@ export const menuStyles = css`
     font: inherit;
     font-size: ${MENU.row.size}px;
     color: var(--lc-fg);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
   /* Hover only where a pointer can hover: on touch a tap would leave it painted. */

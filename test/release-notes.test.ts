@@ -85,8 +85,8 @@ describe('scripts/release-notes.sh', () => {
     expect(r.stdout).toBe('');
   });
 
-  it('the real CHANGELOG has notes for the package.json version, or for Unreleased while in development', () => {
-    const r = run(pkg.version.includes('-dev.') ? 'Unreleased' : pkg.version);
+  it('the real CHANGELOG has notes for the package.json version, or for the release it is a dev pack of', () => {
+    const r = run(pkg.version.replace(/-dev\.\d+$/, ''));
     expect(r.status).toBe(0);
     expect(r.stdout.trim().length).toBeGreaterThan(0);
   });

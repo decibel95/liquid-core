@@ -13,6 +13,14 @@ describe('focusRing (TOK-19)', () => {
     expect(css).toContain("[role='slider']:focus-visible, .lc-slider:focus-visible { outline-offset: 3px; }");
   });
 
+  it('the focusable card sparkline (role img, tabindex 0) takes the button offset 2, not the slider offset (GD4)', () => {
+    expect(css).toContain("[role='slider']:focus-visible, [role='img'][tabindex='0']:focus-visible { outline: 2px solid var(--lc-bright); outline-offset: 2px; }");
+    const slider = css.match(/\[role='slider'\]:focus-visible, \.lc-slider:focus-visible \{[^}]*\}/)?.[0];
+    expect(slider).toBeDefined();
+    expect(slider).not.toContain("role='img'");
+    expect(css.match(/role='img'/g)).toHaveLength(1);
+  });
+
   it('only for keyboard focus: every ring rule is :focus-visible, plain focus has no outline', () => {
     const rules = css.match(/[^{}]+\{[^}]*outline:[^}]*\}/g) ?? [];
     for (const r of rules.filter((x) => !x.includes('outline: none'))) {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/lc-0.11.1-tokens.json';
 import { cssRules } from './helpers/css-rules';
-import { BADGE, CHEVRON, CLUSTER, CLUSTER_ICON, DIAL, MENU, MENU_CHECK, TILE, badgeChrome, clusterChrome, clusterRoomLayout, clusterStyles, dialChrome, menuStyles, tileChrome } from '../src/chrome';
+import { BADGE, CHEVRON, CLUSTER, CLUSTER_ICON, DIAL, MENU, MENU_CHECK, TILE, badgeChrome, clusterChrome, clusterRoomLayout, chipStyles, clusterStyles, dialChrome, menuStyles, tileChrome } from '../src/chrome';
 import { glassTokens } from '../src/glass-styles';
 import { LIQUID_FONT_STACK } from '../src/font';
 import { ICONS } from '../src/icons';
@@ -160,9 +160,9 @@ describe('menuStyles (P3-CHO-11): the Liquid Climate menu rows', () => {
   const SELECTED = ".mitem:is([role='radio'], [role='menuitemradio'])[aria-checked='true']";
   const LC_KEY: Record<string, string> = { [SELECTED]: ".mitem[role='radio'][aria-checked='true']" };
   // Declarations that differ on purpose: the panel spacing belongs to the card, the check sizes itself in CSS, and a row
-  // that is not a button stays inside the panel.
-  const DROPPED: Record<string, string[]> = { '.mpanel': ['margin-bottom: 12px'] };
-  const ADDED: Record<string, string[]> = { '.mcheck': [`width: ${MENU.check.size}px`, `height: ${MENU.check.size}px`], '.mitem': ['box-sizing: border-box'] };
+  // that is not a button stays inside the panel, and the row text aligns to the start edge (D-6, visible in RTL only).
+  const DROPPED: Record<string, string[]> = { '.mpanel': ['margin-bottom: 12px'], '.mitem': ['text-align: left'] };
+  const ADDED: Record<string, string[]> = { '.mcheck': [`width: ${MENU.check.size}px`, `height: ${MENU.check.size}px`], '.mitem': ['box-sizing: border-box', 'text-align: start'] };
 
   it('has the menu row selectors, in order', () => {
     expect([...core.keys()]).toEqual([
@@ -253,5 +253,16 @@ describe('menuStyles (P3-CHO-11): the Liquid Climate menu rows', () => {
     const vars = [...new Set([...text.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]))];
     expect(vars.sort()).toEqual(['--lc-bright', '--lc-btn-edge', '--lc-btn-on-edge', '--lc-fg', '--lc-menu-head', '--lc-menu-hover', '--lc-menu-panel', '--lc-menu-pill-on']);
     for (const v of vars) expect(glassTokens.cssText, v).toContain(`${v}:`);
+  });
+});
+
+describe('chipStyles (liquid-core 0.7.0)', () => {
+  const DIAL_060 = "\n  :host {\n    display: block;\n    --lc-radius-default: 40px;\n  }\n\n  .lc {\n    font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;\n    -webkit-font-smoothing: antialiased;\n    font-feature-settings: 'tnum' 1;\n    position: relative;\n    box-sizing: border-box;\n    max-width: 444px;\n    margin: 0 auto;\n    padding: 22px;\n    border-radius: var(--lc-radius, var(--lc-radius-default));\n    color: var(--lc-fg);\n    background: var(--lc-bg);\n    backdrop-filter: blur(var(--lc-blur, var(--_blur))) saturate(170%);\n    -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur))) saturate(170%);\n    border: 1px solid var(--lc-edge);\n    box-shadow:\n      inset 0 1px 0 var(--lc-shine),\n      var(--lc-drop, 0 40px 80px -24px rgba(0, 0, 0, 0.45));\n    display: flex;\n    flex-direction: column;\n    gap: 16px;\n    overflow: hidden;\n  }\n\n  h2 {\n    margin: 0;\n    font-size: 20px;\n    font-weight: 600;\n    letter-spacing: -0.02em;\n  }\n\n  button {\n    font: inherit;\n    color: inherit;\n    cursor: pointer;\n    margin: 0;\n    border: 1px solid var(--lc-btn-edge);\n    background: var(--lc-btn);\n  }\n  button:disabled {\n    cursor: default;\n  }\n  .press {\n    transition:\n      transform 0.28s cubic-bezier(0.3, 1.7, 0.5, 1),\n      background-color 0.5s ease,\n      border-color 0.5s ease;\n  }\n  .press:active:not(:disabled) {\n    transform: scale(0.93);\n  }\n\n  header {\n    position: relative;\n    display: flex;\n    align-items: center;\n    justify-content: space-between;\n    gap: 12px;\n  }\n  header .titles {\n    display: flex;\n    flex-direction: column;\n    gap: 2px;\n    min-width: 0;\n  }\n  header .sub {\n    font-size: 13px;\n    color: var(--lc-fg2);\n    min-width: 0;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n  header .actions {\n    display: flex;\n    align-items: center;\n    gap: 8px;\n    flex: none;\n  }\n  .power {\n    width: 44px;\n    height: 44px;\n    flex: none;\n    border-radius: 50%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    padding: 0;\n  }\n\n  .modes {\n    position: relative;\n    display: grid;\n    gap: 6px;\n  }\n  .mode {\n    height: 60px;\n    border-radius: 18px;\n    padding: 0;\n    display: flex;\n    flex-direction: column;\n    align-items: center;\n    justify-content: center;\n    gap: 5px;\n    min-width: 0;\n  }\n  .mode span {\n    font-size: 11px;\n    font-weight: 500;\n    max-width: 100%;\n    min-width: 0;\n    padding: 0 2px;\n    box-sizing: border-box;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n  .chips {\n    position: relative;\n    display: grid;\n    gap: 6px;\n  }\n  .chip {\n    height: 52px;\n    border-radius: 16px;\n    padding: 0 12px;\n    display: flex;\n    align-items: center;\n    gap: 9px;\n    text-align: left;\n    min-width: 0;\n  }\n  .chip .txt {\n    display: flex;\n    flex-direction: column;\n    gap: 1px;\n    min-width: 0;\n  }\n  .chip .k {\n    font-size: 11px;\n    color: var(--lc-fg3);\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n  .chip .v {\n    font-size: 13px;\n    font-weight: 600;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n  }\n  .chip svg {\n    flex: none;\n    opacity: 0.85;\n  }\n\n  .alert {\n    position: relative;\n    border-radius: 14px;\n    background: rgba(248, 113, 113, 0.16);\n    border: 1px solid rgba(248, 113, 113, 0.45);\n    padding: 9px 12px;\n    font-size: 13px;\n  }\n\n  .unavailable {\n    padding: 24px;\n    text-align: center;\n    color: var(--lc-fg2);\n  }\n\n  @media (prefers-reduced-motion: reduce) {\n    .press {\n      transition: none;\n    }\n  }\n";
+  it('dialChrome.cssText is byte-identical to 0.6.0', () => {
+    expect(dialChrome.cssText).toBe(DIAL_060);
+  });
+  it('holds the six chip rules, which dialChrome interpolates', () => {
+    expect([...cssRules(chipStyles.cssText).keys()]).toEqual(['.chips', '.chip', '.chip .txt', '.chip .k', '.chip .v', '.chip svg']);
+    expect(dialChrome.cssText).toContain(chipStyles.cssText);
   });
 });

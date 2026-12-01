@@ -30,6 +30,40 @@ describe('core layer', () => {
   });
 });
 
+// Plan table 2.11.3: the sparkline strings, English in every language until translated (C4).
+const SPARK_EN: Record<string, string> = {
+  'core.spark.range': '{name}, {range}, from {min} to {max}',
+  'core.spark.flat': '{name}, {range}, constant at {value}',
+  'core.spark.since': '{name}, since {time}, constant at {value}',
+  'core.spark.gaps': ', with gaps',
+  'core.spark.unknownSince': ', unknown since {time}',
+  'core.spark.empty': '{name}, no history in the {range}',
+  'core.spark.hour': 'last hour',
+  'core.spark.hours': 'last {n} hours',
+  'core.spark.days': 'last {n} days',
+  'core.spark.scrub': '{time}, min {min}, max {max}',
+  'core.spark.live': '{value}, {time}',
+};
+
+describe('core.spark keys (Liquid Home 0.5)', () => {
+  it('en has the 11 keys of table 2.11.3 with their English values', () => {
+    const spark = Object.fromEntries(Object.entries(EN).filter(([k]) => k.startsWith('core.spark.')));
+    expect(spark).toEqual(SPARK_EN);
+  });
+  for (const lang of LANGUAGES) {
+    it(`${lang} has every core.spark key with the placeholders of en`, () => {
+      const L = CORE_LAYER[lang];
+      for (const [k, v] of Object.entries(SPARK_EN)) {
+        expect(L[k], k).toBeTypeOf('string');
+        expect(placeholders(L[k]), k).toEqual(placeholders(v));
+      }
+    });
+  }
+  it('a leading comma stays in every language (gaps and unknownSince are appended to a label)', () => {
+    for (const lang of LANGUAGES) for (const k of ['core.spark.gaps', 'core.spark.unknownSince']) expect(CORE_LAYER[lang][k].startsWith(', '), `${lang} ${k}`).toBe(true);
+  });
+});
+
 describe('language resolution', () => {
   it('prefers hass.locale.language, then hass.language, then en', () => {
     expect(resolveLanguage({ locale: { language: 'nl' }, language: 'de' })).toBe('nl');

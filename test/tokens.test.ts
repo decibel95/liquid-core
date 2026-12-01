@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { GLASS, MENU_GLASS } from '../src/glass';
 import { ICONS } from '../src/icons';
 import { PALETTE, tone } from '../src/palette';
-import { ART, DISABLED_OPACITY, ENTITY, FOCUS, PILL_MODES, READOUT, SLIDER, SPECTRUM } from '../src/tokens';
+import { TILE, tileChrome } from '../src/chrome';
+import { ART, DISABLED_OPACITY, ENTITY, FOCUS, PILL_MODES, READOUT, SLIDER, SPARKLINE, SPECTRUM } from '../src/tokens';
+import { cssRules } from './helpers/css-rules';
 
 // Values from the live gate 1 items (liquid-home-gate1-items.md); the ID is in each test name.
 describe('gate 1 tokens', () => {
@@ -71,5 +73,38 @@ describe('gate 1 tokens', () => {
     expect(PILL_MODES.tint).toEqual({ fill: 0.2, edge: 0.45 });
     expect(PILL_MODES.modes.map((m) => m.key)).toEqual(['brightness', 'white', 'colour']);
     for (const m of PILL_MODES.modes) expect(ICONS[m.icon]).toBeTypeOf('string');
+  });
+});
+
+// Liquid Home 0.5 (liquid-core 0.7.0), plan 2.1.6 and the gate 1 items P4-TOK-1 to 5, gate 2 GD1 to GD15.
+describe('gate 1 and gate 2 tokens of Liquid Home 0.5', () => {
+  it('SPARKLINE: the three boxes (P4-TOK-1 to 3), stroke and inset (P4-TOK-4, 5)', () => {
+    expect(SPARKLINE.card).toEqual({ height: 64 });
+    expect(SPARKLINE.tile).toEqual({ width: 96, height: 44 });
+    expect(SPARKLINE.row).toEqual({ width: 64, height: 24 });
+    expect([SPARKLINE.stroke, SPARKLINE.inset]).toEqual([2, 2]);
+  });
+
+  it('SPARKLINE: the sizes are built from existing values (64 = TILE.target, 96 = tile height, 44 = step)', () => {
+    expect(SPARKLINE.card.height).toBe(TILE.target);
+    expect(SPARKLINE.row.width).toBe(TILE.target);
+    expect(SPARKLINE.tile).toEqual({ width: TILE.height, height: TILE.step });
+  });
+
+  it('SPARKLINE: scrub (GD1, GD2), autoscale (GD7), buckets, off-screen (GD14), grace (GD15) and the history limits', () => {
+    expect(SPARKLINE.scrub).toEqual({ dot: 8, hairline: 1, touchSlop: 8 });
+    expect(SPARKLINE.minSpanSteps).toBe(10);
+    expect(SPARKLINE.buckets).toEqual({ perPx: 4, min: 24, max: 120 });
+    expect([SPARKLINE.offscreenMargin, SPARKLINE.graceMs, SPARKLINE.warmMs]).toEqual([120, 5000, 60_000]);
+    expect([SPARKLINE.rawMaxHours, SPARKLINE.statsRefetchMs, SPARKLINE.rowCap]).toEqual([48, 3_600_000, 20_000]);
+  });
+
+  it('SPARKLINE has exactly the keys of plan 2.1.6', () => {
+    expect(Object.keys(SPARKLINE)).toEqual(['card', 'tile', 'row', 'stroke', 'inset', 'minSpanSteps', 'buckets', 'scrub', 'offscreenMargin', 'graceMs', 'warmMs', 'rawMaxHours', 'statsRefetchMs', 'rowCap']);
+  });
+
+  it('TILE.target (D-6): the tile .target width, same value as before', () => {
+    expect(TILE.target).toBe(64);
+    expect(cssRules(tileChrome.cssText).get('.target')).toContain('width: 64px');
   });
 });

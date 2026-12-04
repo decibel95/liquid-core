@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core actions harness</title>
+    <style>
+      /* Page grounds as dev/slider.html and dev/artwork.html (CHO-14). Harness only, not shipped. */
+      body { margin: 0; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1; background: #0b0e14; color: #f4f6fa; }
+      .ground { padding: 24px 16px; }
+      .ground.dark { background: #0b0e14; color: #f4f6fa; }
+      .ground.light { background: #e7e9ee; color: #10141b; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0; padding: 24px 16px 0; }
+      h2 { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
+      .cap { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
+      .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+      .ref img { display: block; width: 392px; height: auto; }
+      pre { font-size: 12px; margin: 12px 0 0; white-space: pre-wrap; opacity: 0.85; min-height: 7em; }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core confirm panel and action handler (plan 2.1.1 to 2.1.3, P5-CHO-18 A)</h1>
+    <div class="ground dark">
+      <h2>Dark glass: renderConfirm (left) next to the gate 1 TileOptions board, section 9 A (right)</h2>
+      <div class="row" id="confirm-dark"></div>
+    </div>
+    <div class="ground light">
+      <h2>Light glass: renderConfirm (left) next to the gate 1 TileOptions board, section 9 A (right)</h2>
+      <div class="row" id="confirm-light"></div>
+    </div>
+    <div class="ground dark">
+      <h2>Live: gestures and handleAction through a LiquidSheetBase confirm mode</h2>
+      <p class="cap">Tap: perform-action light.turn_on with confirmation. Hold (500 ms, on release): navigate /lovelace/rooms (hass-navigate is
+        prevented here and logged). Double tap (250 ms): url javascript: (refused, toast). Nothing is sent anywhere; calls are logged as domain.service only.</p>
+      <div class="row" id="live"></div>
+      <pre id="log"></pre>
+    </div>
+    <script type="module" src="./actions.ts"></script>
+  </body>
+</html>

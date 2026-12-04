@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { navigate } from '../src/actions';
 import { openHistory, openHistoryFor } from '../src/navigate';
 
 describe('openHistory', () => {
@@ -48,10 +49,30 @@ describe('openHistoryFor', () => {
     expect(push).toHaveBeenCalledWith({ from: '/lovelace/1' }, '', '/history?device_id=abc123');
   });
 
-  it('encodes keys and values and repeats the key of an array, in order', () => {
+  it('encodes keys and values; an array becomes one comma list under one key, in order', () => {
     const push = vi.spyOn(window.history, 'pushState');
     openHistoryFor(document.body, { entity_id: ['light.a b', 'light.c&d'], 'x y': '1=2' });
-    expect(push.mock.calls[0][2]).toBe('/history?entity_id=light.a%20b&entity_id=light.c%26d&x%20y=1%3D2');
+    expect(push.mock.calls[0][2]).toBe('/history?entity_id=light.a%20b%2Clight.c%26d&x%20y=1%3D2');
+  });
+
+  it('the plan 2.1.8 case: { entity_id: [a, b] } gives entity_id=a%2Cb', () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    openHistoryFor(document.body, { entity_id: ['a', 'b'] });
+    expect(push.mock.calls[0][2]).toBe('/history?entity_id=a%2Cb');
+  });
+
+  it('runs on navigate(): the same pushState arguments and location-changed detail', () => {
+    window.history.replaceState(null, '', '/lovelace/2');
+    const push = vi.spyOn(window.history, 'pushState');
+    const details: unknown[] = [];
+    const on = (e: Event) => details.push((e as CustomEvent).detail);
+    window.addEventListener('location-changed', on);
+    openHistoryFor(document.body, { device_id: 'd' });
+    window.history.replaceState(null, '', '/lovelace/2');
+    navigate('/history?device_id=d');
+    window.removeEventListener('location-changed', on);
+    expect(push.mock.calls[0]).toEqual(push.mock.calls[1]);
+    expect(details).toEqual([{ replace: false }, { replace: false }]);
   });
 
   it('fires location-changed after pushState, as openHistory', () => {

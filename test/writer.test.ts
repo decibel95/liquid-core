@@ -112,6 +112,20 @@ describe('entity writer', () => {
     w.dispose();
   });
 
+  it('stores the fixed translated string, never the text of a rejected Error', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const t = vi.fn((_h: unknown, key: string) => `T(${key})`);
+    const w = new EntityWriter<LightPatch>('light.kitchen', { ...lightOptions(), t, errorKey: 'core.commandFailed' });
+    w.hass = makeHass({ 'light.kitchen': { entity_id: 'light.kitchen', state: 'on', attributes: { brightness: 128 } } }, () =>
+      Promise.reject(new Error('Raw backend detail')),
+    );
+    w.set({ brightness_pct: 70 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(w.error).toBe('T(core.commandFailed)');
+    errors.mockRestore();
+    w.dispose();
+  });
+
   it('shows the translated error when a call fails without a message, and clears it after 6 s', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const t = vi.fn((_h: unknown, key: string) => `T(${key})`);
@@ -508,7 +522,7 @@ describe('writer errors and shared use', () => {
     w.set({ hvac_mode: 'cool', temperature: 23 });
     await vi.advanceTimersByTimeAsync(1500);
     expect(calls).toEqual(['set_hvac_mode', 'set_temperature']);
-    expect(w.error).toBe('rejected');
+    expect(w.error).toBe('Command failed');
     expect(w.local).toEqual({ hvac_mode: 'cool' });
     errors.mockRestore();
     w.dispose();

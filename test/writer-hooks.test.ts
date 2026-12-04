@@ -120,13 +120,13 @@ const DEFAULT_TRACE = [
   ['set_hvac_mode', { entity_id: ID, hvac_mode: 'cool' }],
   ['set_temperature', { entity_id: ID, temperature: 23 }],
   // The landed call stays held; hold timer and error timer run.
-  ['partial failure', { hvac_mode: 'cool' }, 'rejected', false, 2],
-  ['report unchanged', { hvac_mode: 'cool' }, 'rejected', false, 2],
+  ['partial failure', { hvac_mode: 'cool' }, 'Command failed', false, 2],
+  ['report unchanged', { hvac_mode: 'cool' }, 'Command failed', false, 2],
   ['set_hvac_mode', { entity_id: ID, hvac_mode: 'heat' }],
   // A report that leaves the key unchanged since the send ends nothing (header note 1).
-  ['back to heat, entity still heat', { hvac_mode: 'heat' }, 'rejected', false, 2],
-  ['stale cool echo', { hvac_mode: 'heat' }, 'rejected', false, 2],
-  ['heat echo', {}, 'rejected', false, 2],
+  ['back to heat, entity still heat', { hvac_mode: 'heat' }, 'Command failed', false, 2],
+  ['stale cool echo', { hvac_mode: 'heat' }, 'Command failed', false, 2],
+  ['heat echo', {}, 'Command failed', false, 2],
   ['after hold and error', {}, null, false, 0],
 ];
 
@@ -255,7 +255,7 @@ describe('EntityWriter hooks: overrides', () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(hooked.failed).toEqual([[{ temperature: 23 }]]);
     expect(hooked.errorAtRollback).toEqual([null]);
-    expect(hooked.error).toBe('rejected');
+    expect(hooked.error).toBe('Command failed');
     expect(hooked.local).toEqual({});
     // Hold timer (not cleared by the override) and error timer.
     expect(vi.getTimerCount()).toBe(2);
@@ -292,7 +292,7 @@ describe('EntityWriter hooks: overrides', () => {
     await vi.advanceTimersByTimeAsync(1500);
     expect(w.events).toEqual(['started:1', 'settled:0']);
     expect(w.sending).toBe(false);
-    expect(w.error).toBe('no');
+    expect(w.error).toBe('Command failed');
     w.dispose();
   });
 });

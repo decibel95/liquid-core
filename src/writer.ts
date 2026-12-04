@@ -38,7 +38,7 @@ export interface WriterOptions<P extends object, C extends WriteCall<P>> {
   answered?: (entity: HassEntity, key: string, sentFrom: string) => boolean;
   /** See WriteQueueOptions.sendOnRelease. */
   sendOnRelease?: (change: P) => boolean;
-  /** Translator for the error shown when a call fails without a message of its own. */
+  /** Translator for the fixed error shown when a call fails (the call's own message is never shown). */
   t?: (hass: HomeAssistant, key: string) => string;
   /** Key passed to `t` for that error. Default `common.commandFailed`. */
   errorKey?: string;
@@ -293,7 +293,8 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
       console.error(`${this.opts.logLabel ?? 'liquid-core'}: service call failed`, err);
       if (this.disposed) return;
       this.rollback(sets.slice(i));
-      this.error = err instanceof Error && err.message ? err.message : (this.opts.t?.(hass, this.opts.errorKey ?? 'common.commandFailed') ?? 'Command failed');
+      // Always the fixed string: an error's own text never reaches the card (BH-C 1).
+      this.error = this.opts.t?.(hass, this.opts.errorKey ?? 'common.commandFailed') ?? 'Command failed';
       clearTimeout(this.errorTimer);
       this.errorTimer = setTimeout(() => {
         this.error = null;

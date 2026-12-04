@@ -497,6 +497,142 @@ describe('statistics (hours above 48 with a state class)', () => {
     expect(a.seen.every((s) => s.status === 'ready' && s.source === 'raw')).toBe(true);
   });
 
+  it('a failed refetch of a fallback key with a live stream never subscribes the stream again (hub.ts:349)', async () => {
+    let fail = false;
+    conn.respond = () => {
+      if (fail) throw { code: 'home_assistant_error', message: 'boom' };
+      return {};
+    };
+    // Components seen before `history` loaded (HA starting): the stream works, the components list is stale.
+    const early = makeHass(conn, [sensor(ID, '15')], ['recorder']);
+    const a = recorder();
+    hub.acquire({ hass: early, entityId: ID, hours: 168, stateClass: 'measurement' }, a);
+    await flush();
+    history(streams()[0], [['15', T0 - HOUR]]);
+    await frame();
+    fail = true;
+    vi.advanceTimersByTime(SPARKLINE.statsRefetchMs);
+    await flush();
+    expect(conn.commands.length).toBe(2);
+    // Every retry trigger that is not the stream's own failure: the fast retry delays, ticks, components gaining history.
+    vi.advanceTimersByTime(30_000);
+    hub.updateHass(makeHass(conn, [sensor(ID, '15')], ['recorder', 'history']));
+    vi.advanceTimersByTime(3 * 60_000);
+    await frame();
+    expect(streams().length).toBe(1);
+    expect(conn.unsubscribeCalls).toEqual([]);
+    expect(conn.live()).toEqual([streams()[0]]);
+    expect(a.seen.every((s) => s.status === 'ready' && s.source === 'raw')).toBe(true);
+  });
+
+  it('a failed refetch of a fallback key adds no subscribe to a later queue overflow rebuild (hub.ts:349)', async () => {
+    let fail = false;
+    conn.respond = () => {
+      if (fail) throw { code: 'home_assistant_error', message: 'boom' };
+      return {};
+    };
+    hub.acquire({ hass, entityId: ID, hours: 168, stateClass: 'measurement' }, recorder());
+    await flush();
+    history(streams()[0], [['15', T0 - HOUR]]);
+    await frame();
+    fail = true;
+    vi.advanceTimersByTime(SPARKLINE.statsRefetchMs);
+    await flush();
+    // HA dropped the stream: the tick rebuilds it once; its first event is slow, so the next ticks see no stream.
+    hub.updateHass(makeHass(conn, [sensor(ID, '17', {}, T0 + 59 * MIN)]));
+    vi.advanceTimersByTime(60_000);
+    await flush();
+    expect(streams().length).toBe(2);
+    vi.advanceTimersByTime(3 * 60_000);
+    await flush();
+    expect(streams().length).toBe(2);
+    expect(conn.unsubscribeCalls).toEqual([{ id: 1, socket: 1, calledOn: 1 }]);
+    expect(conn.live()).toEqual([streams()[1]]);
+  });
+
+  it('a warm statistics key whose fetch fails with any error retries after 2, 4, 8 and 16 s, then on the tick (CH-B3)', async () => {
+    let fail = false;
+    conn.respond = () => {
+      if (fail) throw { code: 'home_assistant_error', message: 'boom' };
+      return { [ID]: rows(3) };
+    };
+    const release = hub.acquire({ hass, entityId: ID, hours: 168, stateClass: 'measurement' }, recorder());
+    await frame();
+    release();
+    vi.advanceTimersByTime(SPARKLINE.graceMs);
+    // Reopened within SPARKLINE.warmMs: the warm line shows at once; its fetch fails.
+    fail = true;
+    const a = recorder();
+    hub.acquire({ hass, entityId: ID, hours: 168, stateClass: 'measurement' }, a);
+    const warm = a.last()!;
+    expect(warm.status).toBe('ready');
+    await flush();
+    expect(conn.commands.length).toBe(2);
+    const counts: number[] = [];
+    for (const step of [2_000, 4_000, 8_000, 16_000]) {
+      vi.advanceTimersByTime(step);
+      await flush();
+      counts.push(conn.commands.length);
+    }
+    expect(counts).toEqual([3, 4, 5, 6]);
+    // The delays are used up: the 60 s tick retries; this time it delivers, and the window moves on.
+    fail = false;
+    vi.advanceTimersByTime(60_000 - 30_000);
+    const at = Date.now();
+    await frame();
+    expect(conn.commands.length).toBe(7);
+    expect(a.last()!.from).toBeGreaterThan(warm.from);
+    expect(a.last()).toMatchObject({ status: 'ready', source: 'statistics', from: at - 168 * HOUR, to: at });
+    // Recovered: no retry on the next ticks.
+    vi.advanceTimersByTime(3 * 60_000);
+    await flush();
+    expect(conn.commands.length).toBe(7);
+  });
+
+  it('statistics retries are gated on recorder, not on history (CH-B6)', async () => {
+    conn.respond = () => {
+      throw UNKNOWN_COMMAND;
+    };
+    const a = recorder();
+    hub.acquire({ hass: makeHass(conn, [sensor(ID, '15')], ['recorder']), entityId: ID, hours: 168, stateClass: 'measurement' }, a);
+    await frame();
+    expect(a.last()).toMatchObject({ status: 'error', error: UNKNOWN_COMMAND });
+    vi.advanceTimersByTime(2_000);
+    await flush();
+    expect(conn.commands.length).toBe(2);
+  });
+
+  it('a statistics retry waits while the components lack recorder, and runs when recorder appears (CH-B6)', async () => {
+    conn.respond = () => {
+      throw UNKNOWN_COMMAND;
+    };
+    hub.acquire({ hass: makeHass(conn, [sensor(ID, '15')], ['history']), entityId: ID, hours: 168, stateClass: 'measurement' }, recorder());
+    await frame();
+    vi.advanceTimersByTime(3 * 60_000);
+    await flush();
+    expect(conn.commands.length).toBe(1);
+    hub.updateHass(makeHass(conn, [sensor(ID, '15')], ['history', 'recorder']));
+    expect(conn.commands.length).toBe(2);
+  });
+
+  it('a backward clock jump does not block the refetch: due when now is before the last fetch (CH-B1)', async () => {
+    conn.respond = () => ({ [ID]: rows(3) });
+    hub.acquire({ hass, entityId: ID, hours: 168, stateClass: 'measurement' }, recorder());
+    await frame();
+    expect(conn.commands.length).toBe(1);
+    vi.setSystemTime(Date.now() - HOUR);
+    vi.advanceTimersByTime(60_000);
+    await flush();
+    expect(conn.commands.length).toBe(2);
+    // Then the normal 60 min rhythm from the new fetch time.
+    vi.advanceTimersByTime(SPARKLINE.statsRefetchMs - 60_000);
+    await flush();
+    expect(conn.commands.length).toBe(2);
+    vi.advanceTimersByTime(60_000);
+    await flush();
+    expect(conn.commands.length).toBe(3);
+  });
+
   it('a failed refetch keeps the line on screen (GD6)', async () => {
     let fail = false;
     conn.respond = () => {

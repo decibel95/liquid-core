@@ -29,9 +29,14 @@ export interface SparklineDomain {
   max: number;
 }
 
-/** The box of a size; `cardWidth` is the card body width (card size only; 354 on a 400 card, 274 on a 320 card). */
+/**
+ * The box of a size; `cardWidth` is the card body width (card size: 354 on a 400 card, 274 on a 320 card) or, for `tile`,
+ * the fluid width of the default tile's row 2 (P5-TOK-2; above 0 it replaces SPARKLINE.tile.width, the height stays 44).
+ * The `row` size is always 64 x 24.
+ */
 export function sparklineBox(size: SparklineSize, cardWidth = 0): SparklineBox {
   if (size === 'card') return { width: cardWidth, height: SPARKLINE.card.height };
+  if (size === 'tile' && cardWidth > 0) return { width: cardWidth, height: SPARKLINE.tile.height };
   return { ...SPARKLINE[size] };
 }
 
@@ -82,6 +87,11 @@ export interface SparklineLabelOptions {
   points: readonly SeriesPoint[];
   /** A value with its unit: `hass.formatEntityState(stateObj, String(v))`. */
   formatValue: (v: number) => string;
+  /**
+   * The unit `formatValue` ends in (`unit_of_measurement`): stripped exactly from the lower value of a range (CS-F2).
+   * Without it the shared tail without digits counts as the unit, which misses units with digits ("kWh/100km").
+   */
+  unit?: string;
   /** A time of day in HA's configured zone, for example "09:00". */
   formatTime: (t: number) => string;
   /** The window start in epoch ms (SeriesSnapshot.from): a single point at or before it is the start state, so the label reads `flat`, not `since`. */
@@ -101,9 +111,15 @@ function windowWords(t: I18n['t'], hass: I18nHass, hours: number): string {
 
 /**
  * The lower value of a range without its unit when the upper one ends in the same unit: "14.0 °C" and "17.9 °C" give
- * "14.0" (P4-CHO-6 "from 14.0 to 17.9 °C"). The shared tail without digits is the unit; otherwise the text is kept.
+ * "14.0" (P4-CHO-6 "from 14.0 to 17.9 °C"). With `unit` that exact string is stripped as a suffix (CS-F2); without it
+ * the shared tail without digits is the unit. Otherwise the text is kept.
  */
-function bareLow(low: string, high: string): string {
+function bareLow(low: string, high: string, unit?: string): string {
+  if (unit !== undefined) {
+    if (!unit || !low.endsWith(unit) || !high.endsWith(unit)) return low;
+    const bare = low.slice(0, low.length - unit.length).trimEnd();
+    return /\d/.test(bare) ? bare : low;
+  }
   let n = 0;
   while (n < low.length && n < high.length) {
     const c = low[low.length - 1 - n];
@@ -150,7 +166,7 @@ export function sparklineLabel(hass: I18nHass, options: SparklineLabelOptions): 
       ? t(hass, 'core.spark.since', { name, time: formatTime(nums[0].t), value: low })
       : low === high
         ? t(hass, 'core.spark.flat', { name, range, value: low })
-        : t(hass, 'core.spark.range', { name, range, min: bareLow(low, high), max: high });
+        : t(hass, 'core.spark.range', { name, range, min: bareLow(low, high, options.unit), max: high });
   if (hasGaps(points)) text += t(hass, 'core.spark.gaps');
   if (options.unknownSince !== undefined) text += t(hass, 'core.spark.unknownSince', { time: formatTime(options.unknownSince) });
   return text;
@@ -187,7 +203,8 @@ interface ScrubModel {
   n: number;
   at(i: number): number;
   index(t: number): number;
-  read(i: number): { value: number | null; min: number; max: number };
+  /** `t`, when set, replaces at(i) as the step's time (the readout and the dot): a step clamped to the first point. */
+  read(i: number): { value: number | null; min: number; max: number; t?: number };
 }
 
 const SCRUB_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -307,13 +324,21 @@ export class SparklineScrub implements ReactiveController {
       n,
       at,
       index: (t) => clamp(Math.floor(t / size) - k0, 0, n - 1),
-      read: (i) => ({ value: sparklineValueAt(drawn, at(i), to), min: lo, max: hi }),
+      read: (i) => {
+        // A step whose centre lies before the first point of its own bucket reads that point, at its time (a series
+        // younger than half a bucket would read a gap on the first key press, or name a moment before the data).
+        const first = drawn[0];
+        if (first && at(i) < first.t && Math.floor(first.t / size) - k0 === i) {
+          return { value: sparklineValueAt(drawn, first.t, to), min: lo, max: hi, t: first.t };
+        }
+        return { value: sparklineValueAt(drawn, at(i), to), min: lo, max: hi };
+      },
     };
   }
 
   private apply(m: ScrubModel, i: number): boolean {
     const r = m.read(i);
-    const time = m.at(i);
+    const time = r.t ?? m.at(i);
     const changed = i !== this.index || time !== this.time || r.value !== this.value || r.min !== this.min || r.max !== this.max;
     this.index = i;
     this.time = time;
@@ -444,7 +469,7 @@ export class SparklineScrub implements ReactiveController {
 /** One sparkline to draw. */
 export interface RenderSparklineOptions {
   size: SparklineSize;
-  /** Card size: the body width in px. Tile and row use their SPARKLINE box. */
+  /** Card size: the body width in px. Tile: an optional fluid width in px (default 96). Row uses its SPARKLINE box. */
   width?: number;
   /** The drawn points: SparklineController.points(box width). */
   points: readonly SeriesPoint[];
@@ -522,12 +547,13 @@ export function sparklinePath(points: readonly SeriesPoint[], from: number, to: 
 export function renderSparkline(options: RenderSparklineOptions): TemplateResult {
   const box = sparklineBox(options.size, options.width ?? 0);
   const scrub = options.size === 'card' ? options.scrub : undefined;
+  const fluid = options.size === 'tile' && (options.width ?? 0) > 0;
   const dom = box.width > 0 ? sparklineScale(options.points, options.dp) : undefined;
   const d = dom ? sparklinePath(options.points, options.from, options.to, box, dom) : '';
   const viewBox = `0 0 ${box.width} ${box.height}`;
   const color = `color: ${tone(PALETTE.neutral, options.glass)}`;
   if (!scrub) {
-    return html`<div class=${`lc-spark lc-spark-${options.size}`} role="img" aria-label=${options.label}>
+    return html`<div class=${`lc-spark lc-spark-${options.size}${fluid ? ' lc-spark-fluid' : ''}`} role="img" aria-label=${options.label}>
       <svg width=${box.width} height=${box.height} viewBox=${viewBox} aria-hidden="true" focusable="false" style=${color}>
         <path class="lc-spark-line" d=${d}></path>
       </svg>
@@ -580,6 +606,9 @@ export const sparklineStyles = css`
   .lc-spark-tile {
     width: ${SPARKLINE.tile.width}px;
     height: ${SPARKLINE.tile.height}px;
+  }
+  .lc-spark-tile.lc-spark-fluid {
+    width: 100%;
   }
   .lc-spark-row {
     width: ${SPARKLINE.row.width}px;

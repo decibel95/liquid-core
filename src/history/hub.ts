@@ -16,7 +16,7 @@ const TICK_MS = 60_000;
 const STALE_MS = 120_000;
 /**
  * The delays of the fast retries after `unknown_command` (HA restarting: `history` loads about a second after the
- * websocket is back). Once they are used up the 60 s tick retries.
+ * websocket is back) and after any failed fetch of a warm statistics key. Once they are used up the 60 s tick retries.
  */
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000] as const;
 /** The most warm snapshots a hub keeps (SPARKLINE.warmMs); the oldest goes first. */
@@ -62,12 +62,14 @@ interface Key {
   stateObj?: HassEntity;
   /**
    * Set by a failed subscribe or fetch, cleared by restart() and by the next success. `unknown_command`: retried when
-   * `hass.config.components` gains `history`, after the RETRY_MS delays and on the tick unless the components lack
-   * `history`. Any other error of a key with a raw stream (`streamHours` > 0) that is already ready: retried on the
-   * tick. The tick and the fast retries run only while the key has no stream.
+   * `hass.config.components` gains the component (`history` for a raw stream, `recorder` for statistics), after the
+   * RETRY_MS delays and on the tick unless the components lack it. Any other error of a ready key's raw stream: retried
+   * on the tick; of a ready statistics key without rows (a warm line): after the RETRY_MS delays and on the tick. A failed
+   * fetch of a key with a raw stream leaves it alone (the stream carries the line). The tick and the fast retries run
+   * only while the key has no stream.
    */
   retry: boolean;
-  /** The pending fast retry after `unknown_command` (RETRY_MS); at most one per key. */
+  /** The pending fast retry (RETRY_MS) after `unknown_command` or a failed fetch of a warm statistics key; at most one per key. */
   backoff?: ReturnType<typeof setTimeout>;
   /** How many RETRY_MS delays were scheduled since the last success or `ready`. */
   backoffStep: number;
@@ -112,15 +114,20 @@ function toError(err: unknown): SeriesError {
  *   `ready` every live key is rebuilt with a fresh `start_time`. During the rebuild listeners keep the last snapshot
  *   (no empty flash, GD6); the rebuilt stream's first historical event replaces it.
  * - `unknown_command` puts the key in `error` and retries when `hass.config.components` (seen through updateHass)
- *   gains `history`; while the components do not lack `history` (no change will come) it retries after 2, 4, 8 and
- *   16 s (one pending retry per key, only while connected; dropped on close, `disconnected` and `ready`), then on the
- *   60 s tick. After an HA restart `history` loads about a second after the socket is back, often unseen by updateHass.
- * - Any other error of a key with a raw stream (raw keys, and statistics keys on the D-8 raw fallback) that is already
- *   ready retries on the 60 s tick, refetching statistics too for a statistics key; other errors are not retried.
+ *   gains the component the retry needs (`history` for a raw stream, `recorder` for statistics); while the components
+ *   do not lack it (no change will come) it retries after 2, 4, 8 and 16 s (one pending retry per key, only while
+ *   connected; dropped on close, `disconnected` and `ready`), then on the 60 s tick. After an HA restart `history`
+ *   loads about a second after the socket is back, often unseen by updateHass.
+ * - Any other error of a raw stream (raw keys, and statistics keys on the D-8 raw fallback) that is already ready
+ *   retries on the 60 s tick, refetching statistics too for a statistics key. Any error of a statistics fetch of a ready
+ *   key without rows (a warm line, which cannot slide) retries as `unknown_command` does. A failed statistics fetch of
+ *   a key with a raw stream leaves the stream as it is: no retry, no second subscribe; the next refetch tries again.
+ *   Other errors are not retried.
  * - A tick retry runs at most once per tick and only while the key has no stream, so a subscribe still pending (a
  *   retry or a reconnect rebuild) is never sent twice. A key that is already ready keeps its line on screen while it
  *   retries (GD6); only a first load that fails shows `error`.
- * - Statistics keys refetch every SPARKLINE.statsRefetchMs while acquired and the page is visible; a key whose
+ * - Statistics keys refetch every SPARKLINE.statsRefetchMs (and at once after the clock went back past the last fetch)
+ *   while acquired and the page is visible; a key whose
  *   statistics are empty shows raw data clamped to SPARKLINE.rawMaxHours and switches at the first refetch with rows.
  * - A 60 s tick slides the windows while at least one consumer is visible (setVisible) and the page is visible; on that
  *   tick a raw key whose newest point is more than two minutes older than `hass.states[id].last_changed` is rebuilt
@@ -153,8 +160,10 @@ export class HistoryHub {
   private readonly visible = new WeakMap<SeriesListener, boolean>();
   private readonly dirty = new Set<Key>();
   private hass: HomeAssistant | undefined;
-  /** Whether the last seen `hass.config.components` had `history`; undefined before one was seen. */
+  /** Whether the last seen `hass.config.components` had `history` (raw streams); undefined before one was seen. */
   private hasHistory: boolean | undefined;
+  /** Whether the last seen `hass.config.components` had `recorder` (statistics); undefined before one was seen. */
+  private hasRecorder: boolean | undefined;
   /** False between `disconnected` and `ready`: nothing is subscribed or fetched then. */
   private connected = true;
   /** Grows on every `disconnected`: a subscribe result of an older socket is dropped, never called. */
@@ -218,10 +227,15 @@ export class HistoryHub {
     this.hass = hass;
     const components = hass.config?.components;
     if (components) {
-      const has = components.includes('history');
-      const gained = has && this.hasHistory === false;
-      this.hasHistory = has;
-      if (gained) for (const key of this.keys.values()) if (key.retry) this.restart(key);
+      const history = components.includes('history');
+      const recorder = components.includes('recorder');
+      const gainedHistory = history && this.hasHistory === false;
+      const gainedRecorder = recorder && this.hasRecorder === false;
+      this.hasHistory = history;
+      this.hasRecorder = recorder;
+      if (gainedHistory || gainedRecorder) {
+        for (const key of this.keys.values()) if (key.retry && (key.streamHours ? gainedHistory : gainedRecorder)) this.restart(key);
+      }
     }
     // A statistics line ends at the current state: follow it.
     for (const key of this.keys.values()) {
@@ -349,7 +363,7 @@ export class HistoryHub {
           else key.unsub = unsub;
         },
         (err) => {
-          if (socket === this.socket && gen === key.streamGen && !key.closed) this.fail(key, err);
+          if (socket === this.socket && gen === key.streamGen && !key.closed) this.fail(key, err, 'stream');
         },
       );
   }
@@ -405,7 +419,7 @@ export class HistoryHub {
         this.set(key, { source: 'statistics', hours: key.hours, from: t - key.hours * HOUR, to: t, points: this.withNow(key, rows, t), status: 'ready' });
       },
       (err) => {
-        if (gen === key.fetchGen && socket === this.socket && !key.closed) this.fail(key, err);
+        if (gen === key.fetchGen && socket === this.socket && !key.closed) this.fail(key, err, 'fetch');
       },
     );
   }
@@ -419,13 +433,19 @@ export class HistoryHub {
     return [...rows, { t: now, v: stateValue(stateObj.state) }];
   }
 
-  private fail(key: Key, err: unknown): void {
+  private fail(key: Key, err: unknown, source: 'stream' | 'fetch'): void {
+    // A failed statistics fetch of a key on the D-8 raw fallback: the stream (live, pending or in its own retry) carries
+    // the line and owns `retry`. Restarting it here would send a second subscribe; the next refetch tries again.
+    if (source === 'fetch' && key.streamHours) return;
     const error = toError(err);
-    // A key with a raw stream (raw, or statistics on the D-8 fallback) whose rebuild (lag, retry or reconnect) or
-    // refetch fails with any error also retries on the tick, or it would stay frozen without a stream. Statistics keys
-    // with rows keep their 60 min refetch.
-    key.retry = error.code === 'unknown_command' || (key.streamHours > 0 && key.snapshot.status === 'ready');
-    if (error.code === 'unknown_command') this.scheduleBackoff(key);
+    const unknown = error.code === 'unknown_command';
+    const ready = key.snapshot.status === 'ready';
+    // CH-B3: a ready statistics key without rows (a warm line) cannot slide; it retries like `unknown_command`.
+    const stalled = source === 'fetch' && ready && !key.rows;
+    // A raw stream whose rebuild (lag, retry or reconnect) fails with any error retries on the tick, or the line would
+    // stay frozen without a stream. Statistics keys with rows keep their 60 min refetch.
+    key.retry = unknown || stalled || (source === 'stream' && ready);
+    if (unknown || stalled) this.scheduleBackoff(key);
     // A failed refetch or rebuild keeps the line on screen (GD6). After an HA restart the rebuild can meet
     // `unknown_command` before `history` loads: the line stays until the retry delivers. Only a first load that fails
     // draws the empty block.
@@ -433,17 +453,22 @@ export class HistoryHub {
     this.set(key, { status: 'error', error, points: [] });
   }
 
-  /** The next fast retry after `unknown_command`, unless one is pending or all are used (the tick takes over). */
+  /** The next fast retry (RETRY_MS), unless one is pending or all are used (the tick takes over). */
   private scheduleBackoff(key: Key): void {
-    if (key.backoff || key.closed || !this.connected || this.hasHistory === false) return;
+    if (key.backoff || key.closed || !this.connected || this.lacksComponent(key)) return;
     const delay = RETRY_MS[key.backoffStep];
     if (delay === undefined) return;
     key.backoffStep++;
     key.backoff = setTimeout(() => {
       key.backoff = undefined;
-      // As the tick: never while a retry or rebuild is pending, or while the components lack `history` (that waits).
-      if (key.retry && !key.stream && !key.closed && this.connected && this.hasHistory !== false) this.restart(key);
+      // As the tick: never while a retry or rebuild is pending, or while the components lack what it needs (that waits).
+      if (key.retry && !key.stream && !key.closed && this.connected && !this.lacksComponent(key)) this.restart(key);
     }, delay);
+  }
+
+  /** CH-B6: a raw stream needs `history`, statistics need `recorder`; true when the last components seen lack it. */
+  private lacksComponent(key: Key): boolean {
+    return (key.streamHours ? this.hasHistory : this.hasRecorder) === false;
   }
 
   private cancelBackoff(key: Key): void {
@@ -573,10 +598,10 @@ export class HistoryHub {
     const now = Date.now();
     this.lastTick = now;
     for (const key of [...this.keys.values()]) {
-      // A key in retry (see `retry`; never while the components lack `history`, that waits for the change): retry once
-      // per tick. restart() clears `retry`, so a retry still pending is never subscribed twice; the snapshot stays. A
-      // statistics key refetches here, so refetchIfDue below finds it fresh.
-      if (key.retry && !key.stream && this.connected && this.hasHistory !== false) this.restart(key);
+      // A key in retry (see `retry`; never while the components lack what it needs, that waits for the change): retry
+      // once per tick. restart() clears `retry`, so a retry still pending is never subscribed twice; the snapshot stays.
+      // A statistics key refetches here, so refetchIfDue below finds it fresh.
+      if (key.retry && !key.stream && this.connected && !this.lacksComponent(key)) this.restart(key);
       if (key.streamHours) {
         const stream = key.stream;
         if (stream?.loaded) {
@@ -605,11 +630,15 @@ export class HistoryHub {
     return Number.isFinite(changed) && last !== undefined && changed - last.t > STALE_MS;
   }
 
-  /** Statistics refetch every SPARKLINE.statsRefetchMs, only while acquired, on screen and the page is visible. */
+  /**
+   * Statistics refetch every SPARKLINE.statsRefetchMs, only while acquired, on screen and the page is visible. A clock
+   * set back before the last fetch counts as due (CH-B1), or the refetch would wait the jump plus the period.
+   */
   private refetchIfDue(key: Key): void {
     if (key.source !== 'statistics' || key.closed || !key.consumers.size) return;
     if (!pageVisible() || !this.anyVisible(key)) return;
-    if (Date.now() - key.fetchedAt >= SPARKLINE.statsRefetchMs) this.fetch(key);
+    const now = Date.now();
+    if (now < key.fetchedAt || now - key.fetchedAt >= SPARKLINE.statsRefetchMs) this.fetch(key);
   }
 }
 

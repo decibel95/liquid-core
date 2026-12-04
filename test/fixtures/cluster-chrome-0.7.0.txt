@@ -1,0 +1,356 @@
+
+  :host {
+    display: block;
+    container-type: inline-size;
+  }
+  .g-dark {
+    --lc-room: rgba(255,255,255,0.04);
+    --lc-room-on: rgba(100,140,240,0.1);
+    --lc-room-edge: rgba(255,255,255,0.07);
+    --lc-room-on-edge: rgba(255,255,255,0.26);
+  }
+  .g-light {
+    --lc-room: rgba(255,255,255,0.55);
+    --lc-room-on: rgba(255,255,255,0.7);
+    --lc-room-edge: rgba(16,20,27,0.08);
+    --lc-room-on-edge: rgba(16,20,27,0.3);
+  }
+  .cluster {
+    font-family: 'Liquid Inter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'tnum' 1;
+    position: relative;
+    box-sizing: border-box;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    border-radius: var(--lc-radius, 36px);
+    color: var(--lc-fg);
+    background: var(--lc-bg);
+    backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--lc-blur, var(--_blur, 30px))) saturate(170%);
+    border: 1px solid var(--lc-edge);
+    box-shadow:
+      inset 0 1px 0 var(--lc-shine),
+      0 40px 80px -24px rgba(0, 0, 0, 0.65);
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    margin: 0;
+    border: 1px solid var(--lc-btn-edge);
+    background: var(--lc-btn);
+  }
+  button:disabled {
+    cursor: default;
+  }
+  .press {
+    transition:
+      transform 0.3s cubic-bezier(0.3, 1.7, 0.5, 1),
+      background-color 0.5s ease,
+      border-color 0.5s ease;
+  }
+  .press:active:not(:disabled):not([aria-disabled='true']) {
+    transform: scale(0.96);
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+  }
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .sum {
+    font-size: 13px;
+    color: var(--lc-fg2);
+  }
+  /* Narrow: compact rooms in a horizontal scroller. The vertical padding keeps focus rings unclipped. */
+  .rooms {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    margin: -6px -16px;
+    padding: 6px 16px;
+    scroll-padding: 0 16px;
+  }
+  .rooms::-webkit-scrollbar {
+    display: none;
+  }
+  .room {
+    /* The next room peeks in, so the row reads as scrollable. */
+    flex: 0 0 min(158px, 42cqw);
+    scroll-snap-align: start;
+    box-sizing: border-box;
+    min-width: 0;
+    border-radius: 22px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    text-align: left;
+    background: var(--lc-room);
+    border-color: var(--lc-room-edge);
+  }
+  .room.sel {
+    background: var(--lc-room-on);
+    border-color: var(--lc-room-on-edge);
+  }
+  .rhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rname {
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ricon {
+    display: flex;
+    flex: none;
+  }
+  .tline {
+    display: flex;
+    align-items: flex-start;
+  }
+  .big {
+    font-size: 34px;
+    font-weight: 200;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .deg {
+    font-size: 15px;
+    font-weight: 300;
+    margin-top: 3px;
+    color: var(--lc-fg2);
+  }
+  .foot {
+    font-size: 12px;
+    color: var(--lc-fg3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .foot.warn,
+  .sverb.warn {
+    color: var(--lc-warn);
+  }
+  /* Error codes stay visible: up to two lines instead of an ellipsis. */
+  .foot.warn {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--lc-fg2);
+  }
+  /* Name and steppers on one row, the modes below; from 720px all on one row (see below). */
+  .strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'who steps' 'modes modes';
+    align-items: center;
+    gap: 12px 16px;
+    border-top: 1px solid var(--lc-line);
+    padding-top: 14px;
+  }
+  .strip.nomodes {
+    grid-template-areas: 'who steps';
+  }
+  .who {
+    grid-area: who;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    margin-left: -8px;
+    border: none;
+    background: none;
+    text-align: left;
+    border-radius: 12px;
+    transition: background-color 0.3s ease;
+  }
+  /* Hover only where a pointer can hover: on touch a tap would leave it painted. */
+  @media (hover: hover) {
+    .who:hover {
+      background: var(--lc-btn);
+    }
+  }
+  .who:focus-visible {
+    background: var(--lc-btn);
+  }
+  .wtext {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .chev {
+    display: flex;
+    flex: none;
+    color: var(--lc-fg2);
+  }
+  .sname {
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sverb {
+    font-size: 12px;
+    color: var(--lc-fg3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .modes {
+    grid-area: modes;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mode {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .steps {
+    grid-area: steps;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* aria-disabled, not disabled: the button keeps focus and the click is ignored. */
+  .step[aria-disabled='true'] {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .target {
+    width: 66px;
+    text-align: center;
+    font-size: 24px;
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Medium: two columns of full rooms. */
+  @container (min-width: 440px) {
+    .cluster {
+      padding: 20px;
+    }
+    .rooms {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      overflow: visible;
+      margin: 0;
+      padding: 0;
+    }
+    .room {
+      border-radius: 26px;
+      padding: 14px;
+    }
+    .big {
+      font-size: 40px;
+    }
+    .deg {
+      font-size: 17px;
+    }
+  }
+  /* Wide: three columns, the strip on one row like the board; many modes wrap inside their cell. */
+  @container (min-width: 720px) {
+    .cluster {
+      padding: 24px;
+      gap: 18px;
+    }
+    .rooms {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .room {
+      padding: 16px;
+    }
+    .big {
+      font-size: 44px;
+    }
+    .deg {
+      font-size: 18px;
+      margin-top: 4px;
+    }
+    .strip,
+    .strip.nomodes {
+      grid-template-columns: minmax(96px, 150px) minmax(0, 1fr) auto;
+      grid-template-areas: 'who modes steps';
+      padding-top: 16px;
+    }
+    .steps {
+      gap: 8px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .press,
+    .who {
+      transition: none;
+    }
+  }
+  
+  .room .rv {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 22px 0 18px;
+  }
+

@@ -57,6 +57,13 @@ export const SLIDER = {
     /** `@container (max-width: 353px) { .slwrap { margin-right: 0 } }`, lh-proto/index.html:75. */
     narrowMax: 353,
   },
+  /**
+   * P5-TOK-6, P5-CHO-10 A: the thin bar under the text of a compact tile, 4 high, radius 2, `bottom` px above the bottom
+   * padding edge; track SLIDER.track, solid fill, the hit area the whole 56 px tile, role and keys as `horizontal`.
+   */
+  thin: { height: 4, radius: 2, bottom: 6 },
+  /** GD4: a drag on the thin bar starts after this many px of horizontal movement (below it the GESTURE.slop rule decides). */
+  dragThreshold: 8,
 } as const;
 
 /**
@@ -86,6 +93,8 @@ export const FOCUS = {
 export const READOUT = {
   value: { size: '18cqw', weight: 200, letterSpacing: '-0.04em' },
   unit: { size: '7cqw', weight: 300, letterSpacing: '0' },
+  /** P5-TOK-11: the line-height of a state word (lock and alarm readouts), so descenders are not clipped; digits keep 1. */
+  wordLine: 1.15,
 } as const;
 
 /** entity-colour rules, implemented by entityColour() in colour.ts. The neutral is TOK-14: tone(PALETTE.neutral). */
@@ -194,4 +203,32 @@ export const SPARKLINE = {
   statsRefetchMs: 3_600_000,
   /** D-29: raw rows kept per key, newest first. */
   rowCap: 20_000,
+} as const;
+
+/**
+ * The gesture recogniser's numbers (Liquid Home 0.6, GD1, P5-TOK-14; HA's own): a hold fires after `holdMs`, a second
+ * tap within `doubleTapMs` is a double tap (a single tap waits only when a double-tap action is set), movement over
+ * `slop` px cancels.
+ */
+export const GESTURE = { holdMs: 500, doubleTapMs: 250, slop: 10 } as const;
+
+/**
+ * The keypad (Liquid Home 0.6, plan 2.1.6; P5-TOK-8 to 10, P5-TOK-12, P5-CHO-24, GD16). 3 x 4 round keys of `key` with
+ * `gap` (192 x 260); below `narrowBelow` px of card body `keyNarrow` with `gapNarrow` (148 x 200). Digits as TILE.value,
+ * the submit word 13 / 600. The well as SLIDER.horizontal with dots of `dot` px, `dotGap` apart, at most `maxDots`. The
+ * code clears after `idleMs` without a key press.
+ */
+export const KEYPAD = {
+  key: 56,
+  gap: 12,
+  keyNarrow: 44,
+  gapNarrow: 8,
+  narrowBelow: 192,
+  digit: { size: 24, weight: 300, tracking: '-0.03em' },
+  submit: { size: 13, weight: 600 },
+  well: { height: 44, radius: 22 },
+  dot: 10,
+  dotGap: 10,
+  maxDots: 12,
+  idleMs: 30_000,
 } as const;

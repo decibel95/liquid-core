@@ -66,6 +66,83 @@ export const TILE = {
   step: 44,
   /** .target width, liquid-climate-tile.ts:374 (P4-TOK-1: also the sparkline card height). */
   target: 64,
+  /**
+   * Liquid Home 0.6, P5-TOK-1: the compact tile, one grid row (56 = 1 x 64 - 8). Slot 36 (BADGE.size) radius 16
+   * (power radius), glyph 18 / 2 (BADGE.icon), a 44 x 44 touch target as an invisible `touchInset` around the slot; name
+   * 13 / 600 line 16, sub 12 line 14 with a gap of 2, the right-side value 16 / 300.
+   */
+  compact: {
+    height: 56,
+    padding: '0 12px',
+    gap: 12,
+    slot: 36,
+    slotRadius: 16,
+    glyph: { size: 18, stroke: 2 },
+    touchInset: 4,
+    name: { size: 13, weight: 600, tracking: '-0.01em', line: 16 },
+    sub: { size: 12, line: 14, gap: 2 },
+    value: { size: 16, weight: 300, tracking: '-0.03em' },
+  },
+  /**
+   * Liquid Home 0.6, P5-TOK-2: the default tile, two grid rows, 120 = 10 + 50 + 6 + 44 + 10 at every width. `paddingWide`
+   * from `compactHeadBelow` px; below it the compact head sits centred in the 50 px head row.
+   */
+  default: {
+    height: 120,
+    padding: '10px 12px',
+    paddingWide: '10px 12px 10px 14px',
+    headRow: 50,
+    rowGap: 6,
+    controlRow: 44,
+    compactHeadBelow: 282,
+  },
+  /** P5-TOK-3: below this tile width the right-side value folds into the subline. */
+  foldBelow: 250,
+  /** P5-CHO-9: below this tile width the steps and the slider fall back to `controls: none` (container query). */
+  controlsBelow: 300,
+  /** P5-TOK-4: the compact sparkline (SPARKLINE.row) shows automatically from this tile width. */
+  sparkAuto: 250,
+  /** P5-CHO-15 A: `show_sparkline: true` forces it from this tile width ... */
+  sparkForced: 206,
+  /** ... when the name keeps at least this many px and the whole value fits. */
+  sparkNameMin: 60,
+} as const;
+
+/** HA's sections grid options of a card (`getGridOptions()`); a user `grid_options` still wins, HA merges per key. */
+export interface GridOptions {
+  columns: number;
+  rows: number | 'auto';
+  min_columns: number;
+}
+
+/** GD15: compact tile `min_columns` per domain; any other domain takes 4. */
+const COMPACT_MIN: Readonly<Record<string, number>> = {
+  light: 6,
+  fan: 6,
+  cover: 6,
+  media_player: 6,
+  sensor: 6,
+  lock: 6,
+  alarm_control_panel: 8,
+};
+
+/**
+ * The tile's grid options (P5-TOK-5, GD15, GD17). compact `{ columns: 6, rows: 1, min_columns }` with min_columns 4 for
+ * the on/off domains, 6 for light, fan, cover, media_player, sensor and lock, 8 for alarm_control_panel (whose columns
+ * are 8 too); default `{ columns: 12, rows: 2, min_columns: 6 }`. Lock and alarm tiles have no default size (GD17):
+ * they always get the compact options. A new object on every call.
+ */
+export function tileGridOptions(size: 'compact' | 'default', domain: string): GridOptions {
+  const compact = size === 'compact' || domain === 'lock' || domain === 'alarm_control_panel';
+  if (!compact) return { columns: 12, rows: 2, min_columns: 6 };
+  const min = Object.prototype.hasOwnProperty.call(COMPACT_MIN, domain) ? COMPACT_MIN[domain] : 4;
+  return { columns: min === 8 ? 8 : 6, rows: 1, min_columns: min };
+}
+
+/** The lock and alarm cards' grid options (P5-TOK-5, GD16): full width, rows by content, min 6 and 8 columns. */
+export const CARD_GRID = {
+  lock: { columns: 12, rows: 'auto', min_columns: 6 },
+  alarm: { columns: 12, rows: 'auto', min_columns: 8 },
 } as const;
 
 /** The badge, sized through HA's own badge theme tokens (src/cards/badge/liquid-climate-badge.ts). */
@@ -107,6 +184,8 @@ export const CLUSTER = {
   room: { radius: 22, radiusMedium: 26 },
   /** .big value narrow, 440px, 720px, liquid-climate-cluster.ts:670, 856, 878. */
   value: { narrow: 34, medium: 40, wide: 44 },
+  /** .deg, the room unit after the value: size narrow, 440px, 720px; weight; margin-top narrow and 720px. */
+  unit: { narrow: 15, medium: 17, wide: 18, weight: 300, margin: { narrow: 3, wide: 4 } },
   /** .mode and .step, liquid-climate-cluster.ts:784, 799. */
   control: 44,
 } as const;
@@ -721,9 +800,9 @@ export const clusterChrome = css`
     line-height: 1;
   }
   .deg {
-    font-size: 15px;
-    font-weight: 300;
-    margin-top: 3px;
+    font-size: ${CLUSTER.unit.narrow}px;
+    font-weight: ${CLUSTER.unit.weight};
+    margin-top: ${CLUSTER.unit.margin.narrow}px;
     color: var(--lc-fg2);
   }
   .foot {
@@ -888,7 +967,7 @@ export const clusterChrome = css`
       font-size: ${CLUSTER.value.medium}px;
     }
     .deg {
-      font-size: 17px;
+      font-size: ${CLUSTER.unit.medium}px;
     }
   }
   /* Wide: three columns, the strip on one row like the board; many modes wrap inside their cell. */
@@ -907,8 +986,8 @@ export const clusterChrome = css`
       font-size: ${CLUSTER.value.wide}px;
     }
     .deg {
-      font-size: 18px;
-      margin-top: 4px;
+      font-size: ${CLUSTER.unit.wide}px;
+      margin-top: ${CLUSTER.unit.margin.wide}px;
     }
     .strip,
     .strip.nomodes {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { downsample, sparklineBuckets } from '../../src/history/downsample';
+import { expireSeries } from '../../src/history/stream';
 import type { SeriesPoint } from '../../src/history/types';
 
 // Downsampling golden cases (plan 2.1.2, research-history 7.3 and 7.4, prototype NOTES "Other choices").
@@ -114,14 +115,15 @@ describe('downsample', () => {
     expect(a.length).toBeLessThanOrEqual(2 * 60 + 2);
   });
 
-  it('mean: one point per frame at the frame centre', () => {
+  it('mean: one point per frame at the frame centre, then the last point (CH-B4)', () => {
     const points = Array.from({ length: 48 }, (_, i) => p(T + i * 30 * MIN + 15 * MIN, i % 2 ? 4 : 2));
     const out = downsample(points, { ...day, mode: 'mean' });
-    expect(out.length).toBe(24);
+    expect(out.length).toBe(24 + 1);
     expect(tv(out.slice(0, 2))).toEqual([
       [T + 30 * MIN, 3],
       [T + 90 * MIN, 3],
     ]);
+    expect(out.at(-1)).toBe(points.at(-1));
   });
 
   describe('envelope (statistics of a measurement sensor, GD5)', () => {
@@ -164,6 +166,30 @@ describe('downsample', () => {
         [W + 86 * H, 82],
       ]);
       expect(out.at(-1)).toBe(few.at(-1));
+    });
+
+    it('168 h at 75 buckets: the line ends at the current value, the now point (CH-B4)', () => {
+      const now = p(W + 168 * H, 50);
+      const out = downsample([...rows, now], { ...week, buckets: 75, mode: 'envelope' });
+      expect(out.at(-1)).toEqual(now);
+      // Total sensors draw the mean: that line ends at the current value too.
+      const totals = rows.map((r) => p(r.t, r.v));
+      expect(downsample([...totals, now], { ...week, buckets: 75, mode: 'mean' }).at(-1)).toEqual(now);
+    });
+
+    it('a row the tick moved to from keeps its pair inside [from, next row start): no overlap (CH-B5)', () => {
+      // The window slid 40 minutes: the first row (hour W..W+1h) expired and moved to from (hub tick, expireSeries).
+      const from = W + 40 * MIN;
+      const moved = expireSeries(rows.slice(0, 10), from);
+      expect(moved[0].t).toBe(from);
+      const out = downsample(moved, { from, to: from + 168 * H, buckets: 120, mode: 'envelope' });
+      expect(out.length).toBe(20);
+      expect(out[0].t).toBe(from);
+      expect(out[1].t).toBe(W + H);
+      for (let k = 0; k < 9; k++) {
+        expect(out[2 * k].t).toBeLessThanOrEqual(out[2 * k + 1].t);
+        expect(out[2 * k + 1].t).toBeLessThanOrEqual(out[2 * k + 2].t);
+      }
     });
 
     it('edges are clamped to the window', () => {

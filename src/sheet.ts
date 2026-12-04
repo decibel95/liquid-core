@@ -243,6 +243,8 @@ export abstract class LiquidSheetBase<C extends SheetConfig = SheetConfig> exten
   };
 
   private _onKey = (e: KeyboardEvent) => {
+    // A control inside the sheet that handled Escape itself (a menu closing) keeps the sheet open (D-14).
+    if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.close();

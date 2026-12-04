@@ -1,7 +1,29 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/index';
-import type { HaConnectionLike, SeriesPoint, SeriesSnapshot } from '../src/index';
+import type {
+  ActionConfig,
+  ActionHost,
+  ActionKey,
+  ActionKeys,
+  ActionName,
+  ActionResult,
+  ConfirmationConfig,
+  ConfirmOptions,
+  GestureBinding,
+  GestureOptions,
+  GridOptions,
+  HaConnectionLike,
+  HapticType,
+  HassServiceTarget,
+  HomeAssistant,
+  KeypadCallbacks,
+  KeypadView,
+  SeriesPoint,
+  SeriesSnapshot,
+  ServiceRef,
+  StateKind,
+} from '../src/index';
 import { FakeConnection } from './helpers/fake-connection';
 
 // The liquid-core 0.7.0 API (plan D-4), defined by the C0 scaffold. Every name is exported from the package entry, and
@@ -93,5 +115,83 @@ describe('parts final in the scaffold', () => {
     expect(core.classIcon('binary_sensor', null)).toBe('none');
     expect(core.classIcon('binary_sensor', 'toString')).toBe('none');
     expect(core.ICONS[core.classIcon('sensor')]).toBeTypeOf('string');
+  });
+});
+
+// The liquid-core 0.8.0 API (Liquid Home 0.6 plan D-4 and 2.1), defined by the C0 scaffold. Every name is exported from
+// the package entry; the behaviour of the stubs is written and tested by C1 (actions, gestures, confirm), C2 (tokens,
+// state-kind, mdi) and C3 (keypad).
+describe('the 0.8.0 names of plan D-4 are exported', () => {
+  const values = [
+    ['normalizeAction', 'function'],
+    ['resolveAction', 'function'],
+    ['hasAction', 'function'],
+    ['handleAction', 'function'],
+    ['toggleService', 'function'],
+    ['navigate', 'function'],
+    ['fireHaptic', 'function'],
+    ['GestureController', 'function'],
+    ['bindGestures', 'function'],
+    ['GESTURE', 'object'],
+    ['renderConfirm', 'function'],
+    ['confirmStyles', 'object'],
+    ['KeypadController', 'function'],
+    ['renderKeypad', 'function'],
+    ['keypadStyles', 'object'],
+    ['KEYPAD', 'object'],
+    ['tileGridOptions', 'function'],
+    ['CARD_GRID', 'object'],
+    ['STATE_KIND', 'object'],
+    ['stateKind', 'function'],
+    ['MDI_ICONS', 'object'],
+    ['iconFor', 'function'],
+  ] as const;
+  for (const [name, type] of values) it(`${name} (${type})`, () => expect(typeof core[name]).toBe(type));
+
+  it('TILE.compact, TILE.default, SLIDER.thin and READOUT.wordLine', () => {
+    expect([typeof core.TILE.compact, typeof core.TILE.default, typeof core.SLIDER.thin, core.READOUT.wordLine]).toEqual(['object', 'object', 'object', 1.15]);
+  });
+
+  it('the 0.8.0 types (compile-time)', () => {
+    const name: ActionName = 'perform-action';
+    const confirmation: ConfirmationConfig = { text: 'Sure?', exemptions: [{ user: 'u1' }] };
+    const target: HassServiceTarget = { entity_id: ['light.a', 'light.b'], area_id: 'kitchen' };
+    const action: ActionConfig = { action: name, perform_action: 'light.turn_on', target, data: { brightness: 128 }, confirmation };
+    const key: ActionKey = 'icon_double_tap_action';
+    const keys: ActionKeys = { tap_action: 'sheet', [key]: action, hold_action: { action: 'more-info', confirmation: true } };
+    const result: ActionResult = { ok: false };
+    const ref: ServiceRef = { domain: 'homeassistant', service: 'toggle' };
+    const haptic: HapticType = 'warning';
+    const opts: ConfirmOptions = { title: 't', text: 'x', confirmText: 'OK', dismissText: 'Cancel' };
+    const host: ActionHost = { openSheet: () => undefined, confirm: async () => true, toast: () => undefined };
+    const gestures: GestureOptions = { hasHold: true, onTap: () => undefined, onHold: () => undefined };
+    const binding: Pick<GestureBinding, 'cancel'> = { cancel: () => undefined };
+    const grid: GridOptions = { columns: 12, rows: 'auto', min_columns: 8 };
+    const kind: StateKind = 'warn';
+    const callbacks: KeypadCallbacks = { onSubmit: () => undefined };
+    const view: KeypadView = { submit: 'disarm' };
+    const hass: Pick<HomeAssistant, 'user' | 'hassUrl'> = { user: { id: 'u1', is_admin: false }, hassUrl: (p) => p };
+    // @ts-expect-error assist is not offered (P5-CHO-16 A).
+    const assist: ActionName = 'assist';
+    expect([keys.tap_action, result.ok, ref.domain, haptic, opts.title, typeof host.confirm, gestures.hasHold, typeof binding.cancel]).toEqual(['sheet', false, 'homeassistant', 'warning', 't', 'function', true, 'function']);
+    expect([grid.rows, kind, typeof callbacks.onSubmit, view.submit, hass.user?.id, hass.hassUrl?.('/x'), assist]).toEqual(['auto', 'warn', 'function', 'disarm', 'u1', '/x', 'assist']);
+  });
+});
+
+describe('0.8.0 parts final in the scaffold', () => {
+  it('stateKind is plain for anything not in STATE_KIND, inherited names included', () => {
+    expect(core.stateKind('no_such_domain', 'on')).toBe('plain');
+    expect(core.stateKind('constructor', 'toString')).toBe('plain');
+  });
+
+  it('iconFor: an ICONS key as written, an mdi name only through MDI_ICONS, else undefined', () => {
+    expect(core.iconFor('lock')).toBe('lock');
+    expect(core.iconFor('fan')).toBe('fan');
+    expect(core.iconFor('mdi:no-such-icon')).toBeUndefined();
+    expect(core.iconFor('constructor')).toBeUndefined();
+    expect(core.iconFor('')).toBeUndefined();
+    expect(core.iconFor(undefined)).toBeUndefined();
+    expect(core.iconFor(null)).toBeUndefined();
+    for (const [name, key] of Object.entries(core.MDI_ICONS)) expect(core.iconFor(name)).toBe(key);
   });
 });

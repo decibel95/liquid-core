@@ -5,6 +5,41 @@ All notable changes to liquid-core. The format follows [Keep a Changelog](https:
 While liquid-core is 0.x, a minor bump marks any visual change (a token value, a style, an icon path) or an API break, and a patch bump marks non-visual fixes only. Every visual change is listed under `### Changed` with the token name and the old and new value.
 
 <!-- #region entries -->
+## 0.8.0
+
+The 0.8.0 changes for Liquid Home 0.6: the action handler and gesture recogniser, the confirm panel, the keypad, tile, slider and readout tokens, state kinds, an mdi icon table, three icons and the core strings, plus ten fixes to the history module and the sparkline and one each to the slider and the sheet. New tokens and icons make this a minor version. Liquid Climate stays on liquid-core 0.6.0.
+
+### Added
+- Actions (`src/actions.ts`): `handleAction(el, hass, entityId, action, host)` (one handler for tap, hold and double tap actions, with injected product hooks `openSheet`, `confirm(opts, returnTo?)` and `toast` in `ActionHost`; core registers no element; `navigate` runs any http or https path that resolves to the page's own origin, including relative, `#hash` and `?query` paths; the confirmation names a service with Home Assistant's fallbacks (the domain's title or id, then the translated, then the listed service name, then the service id), so a listed script reads "Script: Good morning" instead of "script.good_morning"; a rejected service call leaves the error toast to Home Assistant, with no core toast or failure haptic), `resolveAction`, `normalizeAction`, `hasAction`, `toggleService`, `navigate(path, replace?)`, `fireHaptic` and the types `ActionConfig`, `ActionName`, `ActionKey`, `ActionKeys`, `ConfirmationConfig`, `HapticType`, `ActionResult`, `ServiceRef` and `ActionHost`.
+- Gestures (`src/gestures.ts`): `GestureController` (Lit controller, binds its target again when its card is moved), `bindGestures(target, options)` and the types `GestureOptions` and `GestureBinding`; `GESTURE` token (`holdMs` 500, `doubleTapMs` 250, `slop` 10). A touch or pen hold, double tap or tap that opens a dialog sends no stray click into that dialog, and a second finger anywhere on the page cancels the press. As in Home Assistant, a touch or pen tap on a target with a hold or double tap action sends no click to the target's ancestors and does not focus the target (its `touchend` is prevented).
+- Confirm panel (`src/confirm.ts`): `renderConfirm(opts, onResult)`, `confirmStyles` and the type `ConfirmOptions`, rendered by the product's sheet in a confirm mode (the panel carries no name of its own, so screen readers announce the title once, through the sheet).
+- Keypad (`src/keypad.ts`): `KeypadController`, `renderKeypad(controller, view)`, `keypadStyles`, the `KEYPAD` token and the types `KeypadCallbacks` and `KeypadView`. The keys keep phone order on a right-to-left page.
+- Tile and grid: `TILE.compact`, `TILE.default` (with the tile width rules), `tileGridOptions(size, domain)`, `CARD_GRID` and the type `GridOptions`.
+- `SLIDER.thin` (height 4, radius 2, bottom 6), `SLIDER.dragThreshold` (8), `READOUT.wordLine` (1.15) and `CLUSTER.unit` (the room `.deg` sizes as a token; `clusterChrome.cssText` is byte-identical to 0.7.0).
+- State kinds (`src/state-kind.ts`): `STATE_KIND`, `stateKind(domain, state)` and the type `StateKind`.
+- mdi table (`src/mdi.ts`): `MDI_ICONS` and `iconFor(value)`.
+- Icon keys in `ICONS`: `lockOpen`, `shield` and `plane`.
+- Types: `HomeAssistant.user.id`, `HomeAssistant.hassUrl`, `HassServiceTarget` and the `callService` target argument (all optional additions, so existing consumers compile unchanged).
+- Strings `core.confirm.title`, `text`, `ok` and `cancel`, `core.keypad.label`, `clear`, `count`, `arm` and `disarm`, and `core.action.noEntity`, `noPath`, `noUrl`, `noAction` and `urlRefused`, in the six core languages.
+
+### Changed
+- `EntityWriter.error` after a failed call is always the translated "Command failed" string (`errorKey`, default `common.commandFailed`); it was the error's own text when the call rejected with an `Error` that had a message. The console error is unchanged.
+- `core.keypad.count`: the English string reads "Digits entered: {count}" (the scaffold draft read "{count} digits entered"). The key is new in 0.8.0, so no released string changes.
+
+### Fixed
+- History: the envelope path of a long window (168 h at 75 buckets) now ends at the current value instead of the last frame's min and max pair.
+- History: a warm statistics key whose refetch fails with any error retries on the 2, 4, 8 and 16 s backoff and then the 60 s tick, as for `unknown_command`.
+- History: statistics retries are gated on `recorder` in `config.components`, raw stream retries on `history`.
+- History: a statistics refetch is due when the clock was set back (`now < fetchedAt`) as well as after `statsRefetchMs`.
+- History: a row moved to `from` keeps its min and max pair inside `[from, nextRow.t0)`, so no pair overlaps the next row after a tick.
+- History: a refetch failure on a statistics key that fell back to raw, while its stream is live, no longer starts a second `history/stream` subscribe.
+- Sparkline: the label strips the exact unit string as a suffix instead of scanning characters, so "kWh/100km" reads "from 15 to 22 kWh/100km".
+- Sparkline: on a raw series the first keyboard scrub step clamps to the first point when the step centre lies before it, so a series younger than half a bucket no longer reads "--".
+- `openHistoryFor`: an array value becomes one comma list under one key (`entity_id=a%2Cb`).
+- `CLUSTER.unit` replaces the hard-coded room `.deg` sizes (see Added; no visual change).
+- Slider: a drag ends as cancelled (`onEnd(null)`, nothing more is written) when the entity becomes unavailable or read-only during the drag.
+- Sheet: an Escape that a control inside the sheet already handled (default prevented, such as a menu closing) no longer closes the sheet.
+
 ## 0.7.0
 
 The 0.7.0 changes: shared history loading, the sparkline, threshold colours, the class icon map, six icons and the `core.spark.*` strings, for the Liquid Home sensor and device cards. Two styles change (below), so this is a minor version.

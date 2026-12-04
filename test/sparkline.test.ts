@@ -272,6 +272,20 @@ describe('aria label (P4-CHO-6)', () => {
     );
   });
 
+  it('a unit with digits is stripped as the exact unit string: "kWh/100km" (CS-F2)', () => {
+    const unit = 'kWh/100km';
+    expect(sparklineLabel(undefined, { ...base, name: 'Consumption', unit, formatValue: (v) => `${v} ${unit}`, points: spread([15, 22]) })).toBe(
+      'Consumption, last 24 hours, from 15 to 22 kWh/100km',
+    );
+    expect(sparklineLabel(undefined, { ...base, name: 'Humidity', unit: '%', formatValue: (v) => `${v}%`, points: spread([48, 55]) })).toBe(
+      'Humidity, last 24 hours, from 48 to 55%',
+    );
+    // A unit the formatted values do not end in (a currency before the number): nothing is stripped.
+    expect(sparklineLabel(undefined, { ...base, name: 'Price', unit: 'EUR', formatValue: (v) => `EUR ${v}`, points: spread([2, 3]) })).toBe(
+      'Price, last 24 hours, from EUR 2 to EUR 3',
+    );
+  });
+
   it('strings are core.spark keys: a product i18n override applies', () => {
     const i18n = createI18n([{ en: { 'core.spark.hours': 'past {n} h' } }]);
     expect(sparklineLabel(undefined, { ...base, i18n, points: spread(RAMP) })).toBe('Ramp, past 24 h, from 14.0 to 17.9 °C');
@@ -401,7 +415,7 @@ describe('renderSparkline', () => {
 
   it('tile and row: their own box, role img, not focusable, no scrub handlers, no live region', async () => {
     for (const size of ['tile', 'row'] as const) {
-      const el = await mount({ size });
+      const el = await mount({ size, width: 0 });
       const box = spk(el);
       const { width, height } = sparklineBox(size);
       expect(box.getAttribute('role')).toBe('img');
@@ -415,6 +429,24 @@ describe('renderSparkline', () => {
       expect(el.scrub.index).toBeNull();
       el.remove();
     }
+  });
+});
+
+describe('fluid tile width (P5-TOK-2)', () => {
+  it('the tile box takes the given width at height 44; without it 96; the row ignores it', async () => {
+    expect(sparklineBox('tile', 180)).toEqual({ width: 180, height: SPARKLINE.tile.height });
+    expect(sparklineBox('tile', 0)).toEqual({ width: SPARKLINE.tile.width, height: SPARKLINE.tile.height });
+    expect(sparklineBox('row', 180)).toEqual({ width: SPARKLINE.row.width, height: SPARKLINE.row.height });
+    const el = await mount({ size: 'tile', width: 180 });
+    const svg = spk(el).querySelector('svg')!;
+    expect(spk(el).classList.contains('lc-spark-fluid')).toBe(true);
+    expect(svg.getAttribute('width')).toBe('180');
+    expect(svg.getAttribute('height')).toBe('44');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 180 44');
+    expect(sparklineStyles.cssText.replace(/\s+/g, ' ')).toContain('.lc-spark-tile.lc-spark-fluid { width: 100%; }');
+    const row = await mount({ size: 'row', width: 180 });
+    expect(spk(row).classList.contains('lc-spark-fluid')).toBe(false);
+    expect(spk(row).querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 64 24');
   });
 });
 
@@ -537,6 +569,25 @@ describe('scrub: keyboard and live region (GD1, GD4)', () => {
     expect(el.scrub.index).toBeNull();
     const idle = await key(el, 'Escape');
     expect(idle.defaultPrevented).toBe(false);
+  });
+
+  it('a raw series younger than half a bucket: the first Left reads the first value, not a gap', async () => {
+    // At 354 px a step is 24 h / 89; both points lie in the newest step, after its centre.
+    const size = (24 * HOUR) / 89;
+    const start = Math.floor(TO / size) * size;
+    const first = TO - (TO - start) / 4;
+    const points = [
+      { t: first, v: 21.5 },
+      { t: TO - (TO - start) / 8, v: 22 },
+    ];
+    const el = await mount({ spark: { value: snapshot(points), points: () => points } });
+    await key(el, 'ArrowLeft');
+    // The readout time and the dot are the line start, never a moment before the data.
+    expect(el.scrub.time).toBe(first);
+    expect(el.scrub.value).toBe(21.5);
+    // An older step, before the data: still no value.
+    await key(el, 'ArrowLeft');
+    expect(el.scrub.value).toBeNull();
   });
 
   it('Escape while scrubbing does not reach a parent keydown listener; when live it does', async () => {

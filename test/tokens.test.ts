@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GLASS, MENU_GLASS } from '../src/glass';
 import { ICONS } from '../src/icons';
 import { PALETTE, tone } from '../src/palette';
-import { TILE, tileChrome } from '../src/chrome';
-import { ART, DISABLED_OPACITY, ENTITY, FOCUS, PILL_MODES, READOUT, SLIDER, SPARKLINE, SPECTRUM } from '../src/tokens';
+import { BADGE, CARD_GRID, TILE, tileChrome, tileGridOptions } from '../src/chrome';
+import { ART, DISABLED_OPACITY, ENTITY, FOCUS, GESTURE, KEYPAD, PILL_MODES, READOUT, SLIDER, SPARKLINE, SPECTRUM } from '../src/tokens';
 import { cssRules } from './helpers/css-rules';
 
 // Values from the live gate 1 items (liquid-home-gate1-items.md); the ID is in each test name.
@@ -106,5 +106,118 @@ describe('gate 1 and gate 2 tokens of Liquid Home 0.5', () => {
   it('TILE.target (D-6): the tile .target width, same value as before', () => {
     expect(TILE.target).toBe(64);
     expect(cssRules(tileChrome.cssText).get('.target')).toContain('width: 64px');
+  });
+});
+
+// Liquid Home 0.6 (liquid-core 0.8.0), plan 2.1.4 and 2.1.6, the gate 1 items P5-TOK-1 to 12 and gate 2 GD1, GD4, GD15 to GD17.
+describe('gate 1 and gate 2 tokens of Liquid Home 0.6', () => {
+  it('TILE: the 0.5 values are unchanged', () => {
+    expect([TILE.height, TILE.radius, TILE.blur, TILE.saturate, TILE.shadow]).toEqual([96, 26, 30, 170, '0 20px 40px -20px rgba(0, 0, 0, 0.6)']);
+    expect([TILE.power, TILE.bodyRadius, TILE.name, TILE.sub]).toEqual([{ size: 50, radius: 16 }, 8, { size: 16, weight: 600, letterSpacing: '-0.01em' }, 13]);
+    expect([TILE.value, TILE.step, TILE.target]).toEqual([{ size: 24, weight: 300, letterSpacing: '-0.03em' }, 44, 64]);
+  });
+
+  it('TILE.compact: P5-TOK-1', () => {
+    expect(TILE.compact).toEqual({
+      height: 56,
+      padding: '0 12px',
+      gap: 12,
+      slot: 36,
+      slotRadius: 16,
+      glyph: { size: 18, stroke: 2 },
+      touchInset: 4,
+      name: { size: 13, weight: 600, tracking: '-0.01em', line: 16 },
+      sub: { size: 12, line: 14, gap: 2 },
+      value: { size: 16, weight: 300, tracking: '-0.03em' },
+    });
+  });
+
+  it('TILE.compact is built from existing values and the grid (56 = 64 - 8, slot BADGE.size, 44 touch target)', () => {
+    expect(TILE.compact.height).toBe(1 * 64 - 8);
+    expect(TILE.compact.slot).toBe(BADGE.size);
+    expect(TILE.compact.slotRadius).toBe(TILE.power.radius);
+    expect(TILE.compact.glyph.size).toBe(BADGE.icon);
+    expect(TILE.compact.slot + 2 * TILE.compact.touchInset).toBe(TILE.step);
+    // A two-line name and the sub: 16 + 16 + 2 + 14 = 48 inside the 54 px content box.
+    expect(2 * TILE.compact.name.line + TILE.compact.sub.gap + TILE.compact.sub.line).toBe(48);
+  });
+
+  it('TILE.default: P5-TOK-2, 120 = 10 + 50 + 6 + 44 + 10 = 2 x 64 - 8', () => {
+    expect(TILE.default).toEqual({ height: 120, padding: '10px 12px', paddingWide: '10px 12px 10px 14px', headRow: 50, rowGap: 6, controlRow: 44, compactHeadBelow: 282 });
+    expect(10 + TILE.default.headRow + TILE.default.rowGap + TILE.default.controlRow + 10).toBe(TILE.default.height);
+    expect(TILE.default.height).toBe(2 * 64 - 8);
+    expect([TILE.default.headRow, TILE.default.controlRow]).toEqual([TILE.power.size, TILE.step]);
+  });
+
+  it('TILE fold, controls and sparkline widths: P5-TOK-3, P5-CHO-9, P5-TOK-4, P5-CHO-15 A', () => {
+    expect([TILE.foldBelow, TILE.controlsBelow, TILE.sparkAuto, TILE.sparkForced, TILE.sparkNameMin]).toEqual([250, 300, 250, 206, 60]);
+  });
+
+  it('TILE has the 0.5 keys in order, then the 0.6 keys', () => {
+    expect(Object.keys(TILE)).toEqual(['height', 'radius', 'blur', 'saturate', 'shadow', 'power', 'bodyRadius', 'name', 'sub', 'value', 'step', 'target', 'compact', 'default', 'foldBelow', 'controlsBelow', 'sparkAuto', 'sparkForced', 'sparkNameMin']);
+  });
+
+  it('tileGridOptions: P5-TOK-5 with GD15 (compact min per domain) and GD17 (lock and alarm always compact)', () => {
+    for (const d of ['switch', 'input_boolean', 'automation', 'script', 'button', 'input_button', 'scene', 'binary_sensor']) {
+      expect(tileGridOptions('compact', d), d).toEqual({ columns: 6, rows: 1, min_columns: 4 });
+    }
+    for (const d of ['light', 'fan', 'cover', 'media_player', 'sensor', 'lock']) {
+      expect(tileGridOptions('compact', d), d).toEqual({ columns: 6, rows: 1, min_columns: 6 });
+    }
+    expect(tileGridOptions('compact', 'alarm_control_panel')).toEqual({ columns: 8, rows: 1, min_columns: 8 });
+    for (const d of ['light', 'fan', 'cover', 'media_player', 'sensor', 'binary_sensor', 'switch']) {
+      expect(tileGridOptions('default', d), d).toEqual({ columns: 12, rows: 2, min_columns: 6 });
+    }
+    expect(tileGridOptions('default', 'lock')).toEqual({ columns: 6, rows: 1, min_columns: 6 });
+    expect(tileGridOptions('default', 'alarm_control_panel')).toEqual({ columns: 8, rows: 1, min_columns: 8 });
+    // An unknown or inherited name takes the plain compact minimum.
+    expect(tileGridOptions('compact', 'constructor')).toEqual({ columns: 6, rows: 1, min_columns: 4 });
+    // A new object every call, so a caller may merge into it.
+    expect(tileGridOptions('compact', 'light')).not.toBe(tileGridOptions('compact', 'light'));
+  });
+
+  it('CARD_GRID: P5-TOK-5 and GD16', () => {
+    expect(CARD_GRID).toEqual({ lock: { columns: 12, rows: 'auto', min_columns: 6 }, alarm: { columns: 12, rows: 'auto', min_columns: 8 } });
+  });
+
+  it('SLIDER.thin (P5-TOK-6) and SLIDER.dragThreshold (GD4); the 0.5 SLIDER keys come first', () => {
+    expect(SLIDER.thin).toEqual({ height: 4, radius: 2, bottom: 6 });
+    expect(SLIDER.dragThreshold).toBe(8);
+    expect(Object.keys(SLIDER).slice(-2)).toEqual(['thin', 'dragThreshold']);
+  });
+
+  it('READOUT.wordLine: P5-TOK-11', () => {
+    expect(READOUT.wordLine).toBe(1.15);
+    expect(Object.keys(READOUT)).toEqual(['value', 'unit', 'wordLine']);
+  });
+
+  it('GESTURE: GD1 (hold 500, double tap 250, slop 10)', () => {
+    expect(GESTURE).toEqual({ holdMs: 500, doubleTapMs: 250, slop: 10 });
+  });
+
+  it('KEYPAD: P5-TOK-8 to 10, P5-CHO-24, GD16', () => {
+    expect(KEYPAD).toEqual({
+      key: 56,
+      gap: 12,
+      keyNarrow: 44,
+      gapNarrow: 8,
+      narrowBelow: 192,
+      digit: { size: 24, weight: 300, tracking: '-0.03em' },
+      submit: { size: 13, weight: 600 },
+      well: { height: 44, radius: 22 },
+      dot: 10,
+      dotGap: 10,
+      maxDots: 12,
+      idleMs: 30_000,
+    });
+  });
+
+  it('KEYPAD sizes: 192 x 260 at 56 gap 12, 148 x 200 at 44 gap 8; digit as TILE.value; well as SLIDER.horizontal', () => {
+    expect([3 * KEYPAD.key + 2 * KEYPAD.gap, 4 * KEYPAD.key + 3 * KEYPAD.gap]).toEqual([192, 260]);
+    expect([3 * KEYPAD.keyNarrow + 2 * KEYPAD.gapNarrow, 4 * KEYPAD.keyNarrow + 3 * KEYPAD.gapNarrow]).toEqual([148, 200]);
+    expect(KEYPAD.narrowBelow).toBe(3 * KEYPAD.key + 2 * KEYPAD.gap);
+    expect([KEYPAD.digit.size, KEYPAD.digit.weight, KEYPAD.digit.tracking]).toEqual([TILE.value.size, TILE.value.weight, TILE.value.letterSpacing]);
+    expect(KEYPAD.well).toEqual(SLIDER.horizontal);
+    expect(KEYPAD.keyNarrow).toBe(TILE.step);
   });
 });

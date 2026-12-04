@@ -82,6 +82,21 @@ describe('LiquidSheetBase', () => {
     expect(el.shadowRoot!.querySelector('test-sheet-content')).toBeNull();
   });
 
+  it('Escape closes the sheet, unless a control inside already handled it (default prevented)', async () => {
+    const el = await mount();
+    await el.open(config());
+    await el.updateComplete;
+    const dialog = el.shadowRoot!.querySelector('dialog')!;
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    handled.preventDefault();
+    dialog.dispatchEvent(handled);
+    await el.updateComplete;
+    expect(el.isOpen).toBe(true);
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+    await el.updateComplete;
+    expect(el.isOpen).toBe(false);
+  });
+
   describe('headerActions hook', () => {
     const mountAct = async () => {
       const el = document.createElement('test-sheet-act') as ActSheet;

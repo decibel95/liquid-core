@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core tile tokens harness</title>
+    <style>
+      /* Page grounds as dev/slider.html. Harness only, not shipped. */
+      body { margin: 0; padding: 24px 16px; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0 0 16px; }
+      .glasses { display: flex; flex-wrap: wrap; gap: 24px; }
+      .ground { padding: 20px; border-radius: 24px; }
+      .ground.dark { background: #0b0e14; color: #f4f6fa; }
+      .ground.light { background: #e7e9ee; color: #10141b; }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core 0.8.0 tile tokens: compact 56, default 120, thin bar, fluid sparkline, lockOpen shield plane, STATE_KIND</h1>
+    <div class="glasses">
+      <div class="ground dark"><tile-tokens glass="dark"></tile-tokens></div>
+      <div class="ground light"><tile-tokens glass="light"></tile-tokens></div>
+    </div>
+    <script type="module" src="./tile-tokens.ts"></script>
+  </body>
+</html>

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
+import cluster070 from './fixtures/cluster-chrome-0.7.0.txt?raw';
 import fixture from './fixtures/lc-0.11.1-tokens.json';
 import { cssRules } from './helpers/css-rules';
 import { BADGE, CHEVRON, CLUSTER, CLUSTER_ICON, DIAL, MENU, MENU_CHECK, TILE, badgeChrome, clusterChrome, clusterRoomLayout, chipStyles, clusterStyles, dialChrome, menuStyles, tileChrome } from '../src/chrome';
@@ -264,5 +266,15 @@ describe('chipStyles (liquid-core 0.7.0)', () => {
   it('holds the six chip rules, which dialChrome interpolates', () => {
     expect([...cssRules(chipStyles.cssText).keys()]).toEqual(['.chips', '.chip', '.chip .txt', '.chip .k', '.chip .v', '.chip svg']);
     expect(dialChrome.cssText).toContain(chipStyles.cssText);
+  });
+});
+
+describe('CLUSTER.unit (the room unit after the value)', () => {
+  it('a token for 15, 17 and 18 px at weight 300, margin-top 3 and 4 px', () => {
+    expect(CLUSTER.unit).toEqual({ narrow: 15, medium: 17, wide: 18, weight: 300, margin: { narrow: 3, wide: 4 } });
+  });
+
+  it('clusterChrome.cssText is byte-identical to liquid-core 0.7.0 (2f0fd61)', () => {
+    expect(clusterChrome.cssText).toBe(cluster070);
   });
 });

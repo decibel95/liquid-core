@@ -64,6 +64,45 @@ describe('core.spark keys (Liquid Home 0.5)', () => {
   });
 });
 
+// Plan 2.1.9: the confirm, keypad and action failure fallbacks of Liquid Home 0.6, English in every language until
+// translated (C5). Other languages are checked for presence and placeholders only, so a translation keeps this green.
+const CORE08_EN: Record<string, string> = {
+  'core.confirm.title': 'Are you sure?',
+  'core.confirm.text': "Are you sure you want to run action '{action}'?",
+  'core.confirm.ok': 'OK',
+  'core.confirm.cancel': 'Cancel',
+  'core.keypad.label': 'Code',
+  'core.keypad.clear': 'Clear code',
+  'core.keypad.count': 'Digits entered: {count}',
+  'core.keypad.arm': 'Arm',
+  'core.keypad.disarm': 'Disarm',
+  'core.action.noEntity': 'No entity specified',
+  'core.action.noPath': 'No navigation path specified',
+  'core.action.noUrl': 'No URL specified',
+  'core.action.noAction': 'No action specified',
+  'core.action.urlRefused': 'This URL is not allowed',
+};
+
+describe('core.confirm, core.keypad and core.action keys (Liquid Home 0.6)', () => {
+  it('en has the 14 keys of plan 2.1.9 with their English values', () => {
+    const keys = Object.fromEntries(Object.entries(EN).filter(([k]) => /^core\.(confirm|keypad|action)\./.test(k)));
+    expect(keys).toEqual(CORE08_EN);
+  });
+  for (const lang of LANGUAGES) {
+    it(`${lang} has every key with the placeholders of en`, () => {
+      const L = CORE_LAYER[lang];
+      for (const [k, v] of Object.entries(CORE08_EN)) {
+        expect(L[k], k).toBeTypeOf('string');
+        expect(placeholders(L[k]), k).toEqual(placeholders(v));
+      }
+    });
+  }
+  it('coreT fills the placeholders', () => {
+    expect(coreT(undefined, 'core.keypad.count', { count: 4 })).toBe('Digits entered: 4');
+    expect(coreT(undefined, 'core.confirm.text', { action: 'Light: Turn on' })).toBe("Are you sure you want to run action 'Light: Turn on'?");
+  });
+});
+
 describe('language resolution', () => {
   it('prefers hass.locale.language, then hass.language, then en', () => {
     expect(resolveLanguage({ locale: { language: 'nl' }, language: 'de' })).toBe('nl');
@@ -154,7 +193,7 @@ describe('numbers', () => {
   it('follows the language', () => {
     expect(num({ language: 'en' }, 21.5, 1)).toBe('21.5');
     expect(num({ language: 'nl' }, 21.5, 1)).toBe('21,5');
-    expect(num({ locale: { language: 'de' } }, 1234.5, 1)).toBe('1234,5');
+    expect(num({ locale: { language: 'de' } }, 2468.5, 1)).toBe('2468,5');
     expect(num(undefined, 21, 1)).toBe('21.0');
   });
   it('follows the number format setting', () => {
@@ -165,7 +204,7 @@ describe('numbers', () => {
   });
   it('number_format none is plain: dot decimal, no grouping, whatever the language', () => {
     expect(num({ language: 'nl', locale: { language: 'nl', number_format: 'none' } }, 21.5, 1)).toBe('21.5');
-    expect(num({ language: 'de', locale: { language: 'de', number_format: 'none' } }, 12345.5, 1)).toBe('12345.5');
+    expect(num({ language: 'de', locale: { language: 'de', number_format: 'none' } }, 86420.5, 1)).toBe('86420.5');
   });
   it('clamps the digits to 0..20 instead of throwing', () => {
     expect(num({ language: 'en' }, 21.5, -3)).toBe('22');

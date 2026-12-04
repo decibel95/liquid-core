@@ -15,6 +15,7 @@ class TestSlider extends LitElement {
     onPreview: (v, s) => this.calls.push(['preview', v, s]),
     onEnd: (v, s) => this.calls.push(['end', v, s]),
     onToggle: (n) => this.calls.push(['toggle', n]),
+    onDragStart: () => this.calls.push(['dragstart']),
   });
   view: SliderView = { kind: 'level', value: 40, on: true, color: '#ff4070', label: 'Kitchen brightness' };
   protected override render() {
@@ -925,7 +926,7 @@ describe('read-only (P3-CHO-3)', () => {
     expect(el.calls).toEqual([]);
   });
 
-  it('a drag cut off by a switch to read-only still ends, so the queue is released', async () => {
+  it('a drag cut off by a switch to read-only still ends, so the queue is released, as cancelled (BH-A 6: nothing written)', async () => {
     const el = await mountH({ value: 40 });
     pointerX(el, 'pointerdown', 100);
     pointerX(el, 'pointermove', 120);
@@ -933,7 +934,7 @@ describe('read-only (P3-CHO-3)', () => {
     el.requestUpdate();
     await el.updateComplete;
     pointerX(el, 'pointerup', 120);
-    expect(of(el, 'end')).toEqual([['end', 50, 'pointer']]);
+    expect(of(el, 'end')).toEqual([['end', null, 'pointer']]);
   });
 });
 
@@ -993,5 +994,126 @@ describe('unset fields keep the vertical slider exactly', () => {
       ['end', 50, 'pointer'],
       ['end', 39, 'key'], // the test host has no HA echo: the view is still 40
     ]);
+  });
+});
+
+// ---- liquid-core 0.8.0 (plan 2.1.5): the thin variant, P5-TOK-6, GD4 ----
+
+describe('thin variant (P5-TOK-6)', () => {
+  const TW = 300; // the host (tile) width the tests lay out
+  async function mountT(view: Partial<SliderView> = {}) {
+    const el = await mount({ kind: 'level', orientation: 'horizontal', variant: 'thin', value: 40, ...view });
+    pill(el).getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: TW, bottom: 56, width: TW, height: 56, toJSON: () => ({}) }) as DOMRect;
+    return el;
+  }
+  const at = (el: TestSlider, type: string, clientX: number, clientY = 28, pointerType = 'touch') =>
+    pill(el).dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY, button: 0, pointerType, bubbles: true, cancelable: true }));
+
+  it('frame: the host is the hit area, the bar is 4 high radius 2 on the track, solid fill, role and aria as horizontal', async () => {
+    const el = await mountT();
+    const css = flat(sliderStyles.cssText);
+    expect(css).toContain('.lc-slider-thin { position: absolute; inset: 0;');
+    expect(css).toContain('.lc-slider-bar { position: absolute; left: 0; right: 0; bottom: 6px; height: 4px; border-radius: 2px; background: var(--lc-track);');
+    expect(pill(el).className).toBe('lc-slider lc-slider-h lc-slider-thin');
+    expect(css).toMatch(/\.lc-slider-h \{[^}]*touch-action: pan-y/);
+    expect(pill(el).querySelector('.lc-slider-bar > .lc-slider-fill')).not.toBeNull();
+    expect(attr(el, 'role')).toBe('slider');
+    expect(attr(el, 'aria-orientation')).toBe('horizontal');
+    expect(attr(el, 'aria-valuenow')).toBe('40');
+    expect(fill(el).style.width).toBe('40%');
+    expect(fill(el).style.backgroundColor).toMatch(/#ff4070|rgb\(255, 64, 112\)/);
+  });
+
+  it('the default variant is unchanged: no thin class, no bar', async () => {
+    const el = await mountH({ value: 30 });
+    expect(pill(el).className).toBe('lc-slider lc-slider-h');
+    expect(pill(el).querySelector('.lc-slider-bar')).toBeNull();
+  });
+
+  it('the entity going unavailable mid-drag ends the drag as cancelled: no more previews, no value at the end', async () => {
+    for (const next of ['pointermove', 'pointerup']) {
+      const el = await mountT({ value: 40 });
+      at(el, 'pointerdown', 100);
+      at(el, 'pointermove', 130); // past the 8 px threshold: the drag starts
+      at(el, 'pointermove', 160);
+      expect(of(el, 'preview').length).toBeGreaterThan(0);
+      const previews = of(el, 'preview').length;
+      el.view = { ...el.view, available: false };
+      el.requestUpdate();
+      await el.updateComplete;
+      at(el, next, 220);
+      if (next === 'pointermove') at(el, 'pointerup', 240);
+      expect(of(el, 'preview').length).toBe(previews);
+      expect(of(el, 'end')).toEqual([['end', null, 'pointer']]);
+      expect(el.slider.dragging).toBe(false);
+      el.remove();
+    }
+  });
+
+  it('unavailable: aria-disabled (0.3 opacity rule), input ignored', async () => {
+    const el = await mountT({ available: false });
+    expect(attr(el, 'aria-disabled')).toBe('true');
+    at(el, 'pointerdown', 50);
+    at(el, 'pointermove', 200);
+    at(el, 'pointerup', 200);
+    expect(el.calls).toEqual([]);
+  });
+
+  it('7 px sideways starts nothing; at 8 px the drag starts without a jump and fires onStart then onDragStart', async () => {
+    const el = await mountT({ value: 40 });
+    at(el, 'pointerdown', 100);
+    at(el, 'pointermove', 107);
+    expect(el.calls).toEqual([]);
+    at(el, 'pointermove', 108);
+    expect(el.calls).toEqual([['start', 'pointer'], ['dragstart']]);
+    expect(of(el, 'preview')).toEqual([]);
+    at(el, 'pointermove', 138); // +30 px of 300 from the start point = +10
+    expect(of(el, 'preview').at(-1)).toEqual(['preview', 50, 'pointer']);
+    at(el, 'pointermove', 8); // -100 px = -33.3 from the start value 40
+    at(el, 'pointerup', 8);
+    const end = of(el, 'end').at(-1)!;
+    expect(end[0]).toBe('end');
+    expect(end[1] as number).toBeCloseTo(40 - 100 / 3, 5);
+    expect(end[2]).toBe('pointer');
+  });
+
+  it('a mostly vertical move never starts a drag; a tap and a pointer cancel report nothing', async () => {
+    const el = await mountT();
+    at(el, 'pointerdown', 100, 10);
+    at(el, 'pointermove', 112, 40);
+    at(el, 'pointercancel', 112, 40);
+    at(el, 'pointermove', 200, 40);
+    expect(el.calls).toEqual([]);
+    at(el, 'pointerdown', 100);
+    at(el, 'pointerup', 100);
+    expect(el.calls).toEqual([]);
+  });
+
+  it('pointerdown takes nothing before the drag starts (no preventDefault, so tap and hold stay with the card)', async () => {
+    const el = await mountT();
+    const e = new PointerEvent('pointerdown', { pointerId: 1, clientX: 100, clientY: 28, button: 0, pointerType: 'touch', bubbles: true, cancelable: true });
+    pill(el).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('RTL flips the drag direction', async () => {
+    stubDir('rtl');
+    const el = await mountT({ value: 40 });
+    at(el, 'pointerdown', 200);
+    at(el, 'pointermove', 190); // starts
+    at(el, 'pointermove', 160); // 30 px left = +10 in RTL
+    expect(of(el, 'preview').at(-1)).toEqual(['preview', 50, 'pointer']);
+    dir = 'ltr';
+  });
+
+  it('keys as the horizontal slider: arrows 1, End 100, Down from 1 turns off', async () => {
+    const el = await mountT({ value: 40 });
+    await key(el, 'ArrowRight');
+    expect(of(el, 'end').at(-1)).toEqual(['end', 41, 'key']);
+    await key(el, 'End');
+    expect(of(el, 'end').at(-1)).toEqual(['end', 100, 'key']);
+    const one = await mountT({ value: 1 });
+    await key(one, 'ArrowDown');
+    expect(of(one, 'end').at(-1)).toEqual(['end', 0, 'key']);
   });
 });

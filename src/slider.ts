@@ -26,6 +26,12 @@ import { SLIDER } from './tokens';
  * Horizontal (P3-TOK-5, the media seek bar) is the same pill laid on its side: full width, `SLIDER.horizontal`
  * height and radius, the fill grows from the start edge (right in RTL), the drag reads clientX (sign flipped in
  * RTL, read once at gesture start), and only Left/Right swap in RTL (WAI-ARIA slider pattern).
+ *
+ * `variant: 'thin'` (P5-TOK-6, plan 2.1.5; horizontal only) is the bar under the text of a compact tile: a `SLIDER.thin`
+ * bar on the track colour with a solid fill, whose hit area is the whole host (the element fills its positioned
+ * ancestor, the 56 px tile). A touch does nothing until it has moved `SLIDER.dragThreshold` px mainly sideways (GD4):
+ * then the drag starts from the value at that moment, 100 % being the host width, and `onDragStart` fires so the card
+ * can cancel its gesture recogniser. Below that the card's own tap, hold and 10 px slop rules decide.
  */
 
 export type SliderKind = 'level' | 'position' | 'toggle';
@@ -39,6 +45,8 @@ export interface SliderCallbacks {
   onPreview?(value: number, source: SliderSource): void;
   /** The gesture ends (pointer up or cancel, key up, blur). `value` is the last previewed value, or null when nothing changed or the pointer was cancelled (core reports no value and drops its preview; a card that already wrote during previews decides itself what a cancel commits). Cards call release(). */
   onEnd?(value: number | null, source: SliderSource): void;
+  /** The thin variant only: the drag has just started (after `SLIDER.dragThreshold` px sideways), right after onStart. Cards call GestureController.cancel(). */
+  onDragStart?(): void;
   /** The `toggle` kind: the next on state after a tap, a mouse drag, Space or Enter. */
   onToggle?(next: boolean): void;
 }
@@ -74,6 +82,11 @@ export interface SliderView {
    * start edge (right in RTL), has no knob, and reads clientX (P3-TOK-5, P3-CHO-2 option 1).
    */
   orientation?: 'vertical' | 'horizontal';
+  /**
+   * `thin` (P5-TOK-6, horizontal only, `kind` level or position): the `SLIDER.thin` bar with the whole host as the hit
+   * area and the 8 px drag start. The host element is `position: absolute; inset: 0` inside the card's positioned tile.
+   */
+  variant?: 'default' | 'thin';
   /**
    * Top of the value range, default 100. Drives aria-valuemax, drag scaling and Home/End (the media seek bar passes the
    * duration in seconds). Meant for `position`: the `level` rules (under half a percent is off, 1 % minimum) work in
@@ -138,6 +151,8 @@ export class SliderController implements ReactiveController {
   /** Touch only: where the switch tap started, and whether it has moved beyond TAP_SLOP since. */
   private tapFrom: { x: number; y: number; moved: boolean } | undefined;
   private tapAt = -Infinity;
+  /** Thin variant: a pointer that is down and has not yet moved SLIDER.dragThreshold px sideways. */
+  private arm: { id: number; x: number; y: number } | undefined;
   private mq: MediaQueryList | undefined;
 
   constructor(
@@ -157,6 +172,7 @@ export class SliderController implements ReactiveController {
     this.mq?.removeEventListener?.('change', this.onMotion);
     this.mq = undefined;
     // A gesture cut off by removal still ends, so a held write queue is released.
+    this.arm = undefined;
     this.endPointer();
     this.endKey();
   }
@@ -203,7 +219,13 @@ export class SliderController implements ReactiveController {
     // A gesture whose pointer up never arrived (no capture, pointer released outside) ends here, so it
     // cannot keep the queue held. The new gesture is relative, so restarting it never jumps.
     this.endPointer();
+    this.arm = undefined;
     const el = e.currentTarget as HTMLElement;
+    if (v.variant === 'thin' && v.orientation === 'horizontal' && v.kind !== 'toggle') {
+      // Nothing is taken yet: a tap or a hold stays with the card's gesture recogniser until the drag starts (GD4).
+      this.arm = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
     e.preventDefault();
     el.focus?.({ preventScroll: true });
     try {
@@ -229,11 +251,34 @@ export class SliderController implements ReactiveController {
 
   /** @internal */
   onPointerMove = (e: PointerEvent): void => {
+    const a = this.arm;
+    const av = this.usable();
+    if (a && av && e.pointerId === a.id) {
+      const dx = e.clientX - a.x;
+      if (Math.abs(dx) < SLIDER.dragThreshold || Math.abs(dx) <= Math.abs(e.clientY - a.y)) return;
+      this.arm = undefined;
+      const el = e.currentTarget as HTMLElement;
+      el.focus?.({ preventScroll: true });
+      try {
+        el.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Capture is a nicety: without it moves outside the host end at its edge.
+      }
+      const start = this.shown(av).value;
+      this.drag = { id: e.pointerId, p0: e.clientX, start, size: el.getBoundingClientRect?.().width || 1, sign: rtl(el) ? -1 : 1, last: start, moved: false };
+      this.endKey();
+      this.setDragging(true);
+      this.callbacks.onStart?.('pointer');
+      this.callbacks.onDragStart?.();
+      return;
+    }
     const t = this.tapFrom;
     if (t && e.pointerId === this.tap && Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP) t.moved = true;
     const d = this.drag;
     const v = this.view;
     if (!d || !v || e.pointerId !== d.id) return;
+    // The entity became unavailable (or read-only) mid-drag: the drag ends as cancelled and writes nothing more.
+    if (!this.usable()) return this.endPointer(true);
     const max = maxOf(v);
     const p = v.orientation === 'horizontal' ? e.clientX : e.clientY;
     const raw = clamp(d.start + ((d.sign * (p - d.p0)) / d.size) * max, 0, max);
@@ -252,6 +297,10 @@ export class SliderController implements ReactiveController {
    * toggle. A pointer cancel never toggles and ends a drag with onEnd(null): core reports no value and drops its preview.
    */
   onPointerUp = (e: PointerEvent): void => {
+    if (this.arm && e.pointerId === this.arm.id) {
+      this.arm = undefined;
+      return;
+    }
     if (this.tap !== undefined && e.pointerId === this.tap) {
       const moved = !!this.tapFrom?.moved;
       this.tap = undefined;
@@ -263,7 +312,7 @@ export class SliderController implements ReactiveController {
       if (v && !moved) this.callbacks.onToggle?.(!v.on);
       return;
     }
-    if (this.drag && e.pointerId === this.drag.id) this.endPointer(e.type === 'pointercancel');
+    if (this.drag && e.pointerId === this.drag.id) this.endPointer(e.type === 'pointercancel' || !this.usable());
   };
 
   /** Ends the pointer gesture. `cancelled` (pointer cancel) reports no value (onEnd(null)) and drops the preview. */
@@ -432,6 +481,34 @@ export const sliderStyles = css`
     inset-inline-start: 0;
     transition: ${unsafeCSS(motion('width'))};
   }
+  .lc-slider-thin {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+    contain: none;
+  }
+  .lc-slider-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: ${SLIDER.thin.bottom}px;
+    height: ${SLIDER.thin.height}px;
+    border-radius: ${SLIDER.thin.radius}px;
+    background: ${unsafeCSS(SLIDER.track)};
+    overflow: hidden;
+  }
+  .lc-slider-bar > .lc-slider-fill {
+    top: 0;
+    left: auto;
+    right: auto;
+    inset-inline-start: 0;
+    transition: ${unsafeCSS(motion('width'))};
+  }
   .lc-slider-fill.tick {
     transition: width ${SLIDER.ticker.ms}ms ${unsafeCSS(SLIDER.ticker.easing)};
   }
@@ -448,6 +525,11 @@ export const sliderStyles = css`
       transition: none;
     }
   }
+  @media ${unsafeCSS(REDUCED)} {
+    .lc-slider-bar > .lc-slider-fill {
+      transition: none;
+    }
+  }
 `;
 
 /** The pill. Pass the same controller every render; the view is the card's current state. */
@@ -459,6 +541,7 @@ export function renderSlider(c: SliderController, view: SliderView): TemplateRes
   const height = Math.max(SLIDER.minHeight, view.height ?? SLIDER.height);
   const toggle = view.kind === 'toggle';
   const h = view.orientation === 'horizontal';
+  const thin = h && view.variant === 'thin';
   const ro = !!view.readOnly && !toggle;
   const max = maxOf(view);
   // value / (max / 100) is exact for the default max 100, so unset fields draw today's numbers.
@@ -484,10 +567,11 @@ export function renderSlider(c: SliderController, view: SliderView): TemplateRes
         'background-image': view.stops?.length ? spectrumGradient(view.stops) : 'none',
         'background-size': `100% ${height - 2 * EDGE}px`,
       };
+  const fillEl = html`<div class=${classMap({ 'lc-slider-fill': true, tick: h && !!view.ticker, still: c.still(view) })} aria-hidden="true" style=${styleMap(fill)}></div>`;
   // Read-only (P3-CHO-3): a progressbar with no tabindex, orientation or start handlers. The end handlers stay,
   // so a gesture cut off by a switch to read-only still ends and releases the card's write queue.
   return html`<div
-    class=${`lc-slider${h ? ' lc-slider-h' : ''}${ro && !available ? ' lc-slider-na' : ''}`}
+    class=${`lc-slider${h ? ' lc-slider-h' : ''}${thin ? ' lc-slider-thin' : ''}${ro && !available ? ' lc-slider-na' : ''}`}
     role=${ro ? 'progressbar' : toggle ? SLIDER.toggle.role : 'slider'}
     tabindex=${ro ? nothing : '0'}
     aria-label=${view.label}
@@ -509,6 +593,6 @@ export function renderSlider(c: SliderController, view: SliderView): TemplateRes
     @keyup=${c.onKeyUp}
     @blur=${c.onBlur}
   >
-    <div class=${classMap({ 'lc-slider-fill': true, tick: h && !!view.ticker, still: c.still(view) })} aria-hidden="true" style=${styleMap(fill)}></div>
+    ${thin ? html`<div class="lc-slider-bar" aria-hidden="true">${fillEl}</div>` : fillEl}
   </div>`;
 }

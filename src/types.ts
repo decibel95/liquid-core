@@ -93,6 +93,15 @@ export interface HassValuePart {
   value: string;
 }
 
+/** The target of a service call (HA's `HassServiceTarget`): each key takes one id or a list. */
+export interface HassServiceTarget {
+  entity_id?: string | string[];
+  device_id?: string | string[];
+  area_id?: string | string[];
+  floor_id?: string | string[];
+  label_id?: string | string[];
+}
+
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
   entities: Record<string, HassEntityRegistryEntry>;
@@ -121,7 +130,14 @@ export interface HomeAssistant {
   language?: string;
   /** Home Assistant's own translations; an empty string when the key is unknown. */
   localize?(key: string, ...args: unknown[]): string;
-  user?: { is_admin?: boolean };
+  /** The logged-in user (`hass.user`); `id` is what a confirmation's `exemptions` list is matched against (plan 2.1.1). */
+  user?: { id: string; is_admin?: boolean };
+  /** An absolute URL for a path on this Home Assistant instance (`hass.hassUrl`). */
+  hassUrl?(path: string): string;
+  /** Loads a backend translation category and resolves to a localize function (`hass.loadBackendTranslation`). */
+  loadBackendTranslation?(category: string, integration?: string | string[], configFlow?: boolean): Promise<(key: string, ...args: unknown[]) => string>;
+  /** The services HA lists, by domain and service name (`hass.services`). */
+  services?: Record<string, Record<string, unknown>>;
   formatEntityState?(stateObj: HassEntity, state?: string): string;
   /** The formatted state in parts (HA 2026.3 and newer; absent on 2025.1). */
   formatEntityStateToParts?(stateObj: HassEntity, state?: string): HassValuePart[];
@@ -133,6 +149,8 @@ export interface HomeAssistant {
     domain: string,
     service: string,
     data?: Record<string, unknown>,
+    /** HA's service target (the fourth argument of `hass.callService`); used by the perform-action action. */
+    target?: HassServiceTarget,
   ): Promise<unknown> | void;
 }
 
@@ -140,3 +158,52 @@ export interface LovelaceCardEditor extends HTMLElement {
   hass?: HomeAssistant;
   setConfig(config: unknown): void;
 }
+
+/**
+ * The action names of a card's action keys (plan 2.1.1, P5-TOK-14): HA's own plus `sheet` (ours). `call-service` is the
+ * old name of `perform-action`. `assist` and `fire-dom-event` are not offered (P5-CHO-16 A): normalizeAction() turns them
+ * into `none`.
+ */
+export type ActionName = 'sheet' | 'more-info' | 'toggle' | 'navigate' | 'url' | 'perform-action' | 'call-service' | 'none';
+
+/**
+ * Ask before an action runs: `true` uses HA's words, an object sets them. A user whose id is in `exemptions` is not asked
+ * (the key is `exemptions`, as HA's).
+ */
+export type ConfirmationConfig =
+  | true
+  | {
+      text?: string;
+      title?: string;
+      confirm_text?: string;
+      dismiss_text?: string;
+      exemptions?: { user: string }[];
+    };
+
+/** One action, HA's `ActionConfig` schema plus `sheet`. Aliases are kept as written; handleAction() reads both. */
+export interface ActionConfig {
+  action: ActionName;
+  /** `more-info`: another entity than the card's. */
+  entity?: string;
+  /** `navigate`: the path inside HA, for example `/lovelace/rooms`. */
+  navigation_path?: string;
+  /** `navigate`: replace the history entry instead of pushing one. */
+  navigation_replace?: boolean;
+  /** `url`: http, https or a path starting with `/` (D-7). */
+  url_path?: string;
+  /** `perform-action`: `domain.service`. */
+  perform_action?: string;
+  /** Alias of `perform_action` (`call-service`). */
+  service?: string;
+  target?: HassServiceTarget;
+  data?: Record<string, unknown>;
+  /** Alias of `data`. */
+  service_data?: Record<string, unknown>;
+  confirmation?: ConfirmationConfig;
+}
+
+/** The six action keys of a tile or badge config (P5-TOK-14). */
+export type ActionKey = 'tap_action' | 'hold_action' | 'double_tap_action' | 'icon_tap_action' | 'icon_hold_action' | 'icon_double_tap_action';
+
+/** The action keys as a card config holds them: an ActionConfig or a bare action name (`tap_action: sheet`). */
+export type ActionKeys = Partial<Record<ActionKey, ActionConfig | ActionName>>;

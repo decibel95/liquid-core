@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core keypad harness</title>
+    <style>
+      /* Page grounds as dev/slider.html and the prototype (CHO-14). Harness only, not shipped. */
+      body { margin: 0; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1; }
+      .ground { padding: 24px 16px; }
+      .ground.dark { background: #0b0e14; color: #f4f6fa; }
+      .ground.light { background: #e7e9ee; color: #10141b; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+      h2 { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
+      .cap { font-size: 12px; opacity: 0.7; margin: 0 0 12px; max-width: 900px; }
+      .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+      .status { font-size: 12px; opacity: 0.7; margin: 8px 0 0; min-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <div class="ground dark">
+      <h1>liquid-core keypad (plan 2.1.6), both glasses and the 44 px fallback</h1>
+      <p class="cap">
+        Gate 1 AlarmCard and Additions values: keys 56 round gap 12 (192 x 260, P5-TOK-8), digits 24 / 300 (P5-TOK-9), well 44 radius 22 on
+        the track with dots 10 gap 10, at most 12, the hint "Code" when empty (P5-TOK-10), clear = close line icon, the submit word key only
+        while a digit exists (neutral tint 0.28 / 0.45). Below 192 px of available width the keys are 44 round gap 8 (GD16). The prefilled
+        digits are random per page load; the harness shows only counts.
+      </p>
+    </div>
+    <section class="ground dark" id="dark"><h2>Dark glass</h2><div class="row"></div></section>
+    <section class="ground light" id="light"><h2>Light glass</h2><div class="row"></div></section>
+    <script type="module" src="./keypad.ts"></script>
+  </body>
+</html>

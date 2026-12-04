@@ -28,7 +28,9 @@ export function flatten(tree: Tree, prefix = ''): Record<string, string> {
 
 /**
  * What liquid-core's own components say (sheet close label, slider text, editor helpers, the sparkline label and scrub
- * text under `core.spark.*`), under `core.*`.
+ * text under `core.spark.*`, the confirm panel, keypad and action failure fallbacks under `core.confirm.*`,
+ * `core.keypad.*` and `core.action.*`), under `core.*`. The confirm, keypad and action keys follow HA's own wording where HA has
+ * it (Liquid Home 0.6, piece C5).
  */
 const CORE: Record<Language, Tree> = {
   en: {
@@ -49,6 +51,26 @@ const CORE: Record<Language, Tree> = {
       days: 'last {n} days',
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
+    },
+    confirm: {
+      title: 'Are you sure?',
+      text: "Are you sure you want to run action '{action}'?",
+      ok: 'OK',
+      cancel: 'Cancel',
+    },
+    keypad: {
+      label: 'Code',
+      clear: 'Clear code',
+      count: 'Digits entered: {count}',
+      arm: 'Arm',
+      disarm: 'Disarm',
+    },
+    action: {
+      noEntity: 'No entity specified',
+      noPath: 'No navigation path specified',
+      noUrl: 'No URL specified',
+      noAction: 'No action specified',
+      urlRefused: 'This URL is not allowed',
     },
     editor: {
       help: 'Help: {section}',
@@ -84,6 +106,26 @@ const CORE: Record<Language, Tree> = {
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
     },
+    confirm: {
+      title: 'Weet je het zeker?',
+      text: "Weet je zeker dat je de actie '{action}' wilt uitvoeren?",
+      ok: 'OK',
+      cancel: 'Annuleren',
+    },
+    keypad: {
+      label: 'Code',
+      clear: 'Code wissen',
+      count: 'Ingevoerde cijfers: {count}',
+      arm: 'Inschakelen',
+      disarm: 'Schakel uit',
+    },
+    action: {
+      noEntity: 'Geen entiteit opgegeven',
+      noPath: 'Geen navigatiepad opgegeven',
+      noUrl: 'Geen URL opgegeven',
+      noAction: 'Geen actie opgegeven',
+      urlRefused: 'Deze URL is niet toegestaan',
+    },
     editor: {
       help: 'Help: {section}',
       glass: 'Glas',
@@ -117,6 +159,26 @@ const CORE: Record<Language, Tree> = {
       days: 'letzte {n} Tage',
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
+    },
+    confirm: {
+      title: 'Bist du sicher?',
+      text: "Möchtest du die Aktion '{action}' wirklich ausführen?",
+      ok: 'OK',
+      cancel: 'Abbrechen',
+    },
+    keypad: {
+      label: 'Code',
+      clear: 'Code löschen',
+      count: 'Eingegebene Ziffern: {count}',
+      arm: 'Aktivieren',
+      disarm: 'Deaktivieren',
+    },
+    action: {
+      noEntity: 'Keine Entität angegeben',
+      noPath: 'Kein Navigationspfad angegeben',
+      noUrl: 'Keine URL angegeben',
+      noAction: 'Keine Aktion angegeben',
+      urlRefused: 'Diese URL ist nicht erlaubt',
     },
     editor: {
       help: 'Hilfe: {section}',
@@ -152,6 +214,26 @@ const CORE: Record<Language, Tree> = {
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
     },
+    confirm: {
+      title: 'Confirmer ?',
+      text: "Voulez-vous vraiment exécuter l'action '{action}' ?",
+      ok: 'OK',
+      cancel: 'Annuler',
+    },
+    keypad: {
+      label: 'Code',
+      clear: 'Effacer le code',
+      count: 'Chiffres saisis : {count}',
+      arm: 'Armer',
+      disarm: 'Désactiver',
+    },
+    action: {
+      noEntity: 'Aucune entité spécifiée',
+      noPath: 'Aucun chemin de navigation spécifié',
+      noUrl: 'Aucune URL spécifiée',
+      noAction: 'Aucune action spécifiée',
+      urlRefused: "Cette URL n'est pas autorisée",
+    },
     editor: {
       help: 'Aide : {section}',
       glass: 'Verre',
@@ -186,6 +268,26 @@ const CORE: Record<Language, Tree> = {
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
     },
+    confirm: {
+      title: '¿Estás seguro?',
+      text: "¿Seguro que quieres ejecutar la acción '{action}'?",
+      ok: 'OK',
+      cancel: 'Cancelar',
+    },
+    keypad: {
+      label: 'Código',
+      clear: 'Limpiar código',
+      count: 'Dígitos introducidos: {count}',
+      arm: 'Armar',
+      disarm: 'Desarmar',
+    },
+    action: {
+      noEntity: 'No se ha especificado ninguna entidad',
+      noPath: 'No se ha especificado ninguna ruta de navegación',
+      noUrl: 'No se ha especificado ninguna URL',
+      noAction: 'No se ha especificado ninguna acción',
+      urlRefused: 'Esta URL no está permitida',
+    },
     editor: {
       help: 'Ayuda: {section}',
       glass: 'Cristal',
@@ -219,6 +321,26 @@ const CORE: Record<Language, Tree> = {
       days: 'ultimi {n} giorni',
       scrub: '{time}, min {min}, max {max}',
       live: '{value}, {time}',
+    },
+    confirm: {
+      title: 'Sei sicuro?',
+      text: "Vuoi davvero eseguire l'azione '{action}'?",
+      ok: 'OK',
+      cancel: 'Annulla',
+    },
+    keypad: {
+      label: 'Codice',
+      clear: 'Cancella codice',
+      count: 'Cifre inserite: {count}',
+      arm: 'Attiva',
+      disarm: 'Disattiva',
+    },
+    action: {
+      noEntity: 'Nessuna entità specificata',
+      noPath: 'Nessun percorso di navigazione specificato',
+      noUrl: 'Nessun URL specificato',
+      noAction: 'Nessuna azione specificata',
+      urlRefused: 'Questo URL non è consentito',
     },
     editor: {
       help: 'Aiuto: {section}',

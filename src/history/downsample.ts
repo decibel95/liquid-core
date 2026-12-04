@@ -44,6 +44,8 @@ export function sparklineBuckets(width: number): number {
  *   when the frame mean rises from the previous frame's, max first when it falls. Points without `min` and `max` count
  *   with `v`.
  * - `mean`: per frame the mean of `v` at the frame centre (clamped to the window).
+ *
+ * `envelope` and `mean` end at the last point (the "now" point of statistics) when it lies after the last frame's point.
  */
 export function downsample(points: readonly SeriesPoint[], options: DownsampleOptions): readonly SeriesPoint[] {
   const { from, to, buckets, mode } = options;
@@ -88,6 +90,11 @@ export function downsample(points: readonly SeriesPoint[], options: DownsampleOp
     }
     out.push(...part.sort((x, y) => x.t - y.t));
   });
+  // CH-B4: the line ends at the current value (statistics: the "now" point at `to`), not at the last frame's edge or
+  // centre.
+  const last = points[points.length - 1];
+  const end = out[out.length - 1];
+  if (mode !== 'minmax' && end && last.v !== null && last !== end && (last.t > end.t || (last.t === end.t && last.v !== end.v))) out.push(last);
   return out;
 }
 
@@ -142,7 +149,10 @@ function rising(frames: readonly Frame[], n: number): boolean {
   return true;
 }
 
-/** Few statistics rows: each row with `min` and `max` becomes its ordered pair on the hour's edges; others stay. */
+/**
+ * Few statistics rows: each row with `min` and `max` becomes its ordered pair on the hour's edges, the right edge never
+ * past the next such row's left edge; others stay.
+ */
 function hourlyEnvelope(points: readonly SeriesPoint[], from: number, to: number): SeriesPoint[] {
   const out: SeriesPoint[] = [];
   let prev: number | undefined;
@@ -159,7 +169,10 @@ function hourlyEnvelope(points: readonly SeriesPoint[], from: number, to: number
     }
     prev = p.v;
     const t0 = clamp(p.t - HALF_HOUR, from, to);
-    const t1 = clamp(p.t + HALF_HOUR, from, to);
+    // CH-B5: a row the tick moved to `from` (expireSeries) keeps its pair inside [from, next row's start).
+    const next = points[i + 1];
+    const end = next && next.min !== undefined && next.max !== undefined ? next.t - HALF_HOUR : Infinity;
+    const t1 = Math.max(t0, Math.min(clamp(p.t + HALF_HOUR, from, to), end));
     out.push({ t: t0, v: up ? p.min : p.max }, { t: t1, v: up ? p.max : p.min });
   });
   return out;

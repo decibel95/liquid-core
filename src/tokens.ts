@@ -232,3 +232,45 @@ export const KEYPAD = {
   maxDots: 12,
   idleMs: 30_000,
 } as const;
+
+/**
+ * The editor picker panel (Liquid Home 0.7, P6-TOK-15; the icon panel and the fallback combobox listbox, D-30): panel
+ * radius, padding and gap; the icon grid's columns, cell size, cell gap; the row height; the height cap (the only new
+ * number of TOK-15). No shadow. Editor only, never on a card face.
+ */
+export const PICKER = {
+  radius: 10,
+  padding: 8,
+  gap: 8,
+  columns: 7,
+  cell: 44,
+  cellGap: 4,
+  row: 44,
+  maxHeight: 280,
+} as const;
+
+/**
+ * Editor controls of Liquid Home 0.7: the mode chip (P6-TOK-13, min-height and radius), the data textarea (P6-TOK-14,
+ * min-height, padding, monospace font size, line height) and the validation line's ICONS.alert (P6-TOK-16, size and
+ * stroke). Editor only.
+ */
+export const EDITOR = {
+  chip: { height: 34, radius: 9 },
+  textarea: { minHeight: 104, padding: '10px 12px', size: 13, lineHeight: 1.5 },
+  alert: { size: 14, stroke: 2 },
+} as const;
+
+/**
+ * Number helpers (Liquid Home 0.7). Gate 1 source for the steps values: the NumberSelect board
+ * (lh07-canvas/project/NumberSelect.dc.html) and the prototype `.td .stp` (lh07-proto/index.html:152).
+ */
+export const NUMBER = {
+  /** GD7-5: over this many steps ((max - min) / step) the editor hides the slider. */
+  maxSliderSteps: 10_000,
+  /** P6-TOK-7: default-size steps row `.td .stp { width: 100%; max-width: 240px; align-self: center }`, NumberSelect.dc.html:65. */
+  stepsMaxWidth: 240,
+  /** `@container (max-width: 255px)`: at or below this tile width the default steps row bleeds out, NumberSelect.dc.html:70. */
+  stepsNarrowMax: 255,
+  /** In that container rule `.tile.td .stp { width: calc(100% + 12px); max-width: none }`, NumberSelect.dc.html:70. */
+  stepsNarrowBleed: 12,
+} as const;

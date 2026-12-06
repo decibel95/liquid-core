@@ -1117,3 +1117,95 @@ describe('thin variant (P5-TOK-6)', () => {
     expect(of(one, 'end').at(-1)).toEqual(['end', 0, 'key']);
   });
 });
+
+describe('min (P6-TOK-12: a number range, default 0)', () => {
+  // A number entity: min 10, max 30, step 0.5 (a product passes snap, keyStep and valueText from its range).
+  const snap = (v: number) => Math.min(30, Math.max(10, 10 + Math.round((v - 10) / 0.5) * 0.5));
+  const numberView: Partial<SliderView> = {
+    kind: 'position',
+    orientation: 'horizontal',
+    min: 10,
+    max: 30,
+    snap,
+    keyStep: (cur: number, k: string) => ({ ArrowRight: cur + 0.5, ArrowUp: cur + 0.5, ArrowLeft: cur - 0.5, ArrowDown: cur - 0.5, PageUp: cur + 2, PageDown: cur - 2 })[k],
+    valueText: (v: number) => `${v} °C`,
+  };
+
+  it('the fill is (value - min) / (max - min); aria-valuemin is min; snapped values read unrounded', async () => {
+    const el = await mountH({ ...numberView, value: 15 });
+    expect(fill(el).style.width).toBe('25%');
+    expect([attr(el, 'aria-valuemin'), attr(el, 'aria-valuemax'), attr(el, 'aria-valuenow')]).toEqual(['10', '30', '15']);
+    const half = await mountH({ ...numberView, value: 20.5 });
+    expect([attr(half, 'aria-valuenow'), attr(half, 'aria-valuetext')]).toEqual(['20.5', '20.5 °C']);
+    expect(parseFloat(fill(half).style.width)).toBeCloseTo(52.5, 9);
+  });
+
+  it('a value below min draws empty and reads min; above max draws full', async () => {
+    const low = await mountH({ ...numberView, value: 4 });
+    expect([fill(low).style.width, attr(low, 'aria-valuenow')]).toEqual(['0%', '10']);
+    const high = await mountH({ ...numberView, value: 40 });
+    expect([fill(high).style.width, attr(high, 'aria-valuenow')]).toEqual(['100%', '30']);
+  });
+
+  it('drag scales to max - min: 20 px of 200 is a tenth of the range (2), clamped to [min, max]', async () => {
+    const el = await mountH({ ...numberView, value: 20 });
+    pointerX(el, 'pointerdown', 100);
+    pointerX(el, 'pointermove', 120);
+    expect(of(el, 'preview').at(-1)).toEqual(['preview', 22, 'pointer']);
+    pointerX(el, 'pointermove', -500);
+    expect(of(el, 'preview').at(-1)).toEqual(['preview', 10, 'pointer']);
+    pointerX(el, 'pointermove', 900);
+    expect(of(el, 'preview').at(-1)).toEqual(['preview', 30, 'pointer']);
+  });
+
+  it('keys step from the snapped value (keyStep = step), clamped to [min, max]', async () => {
+    const el = await mountH({ ...numberView, value: 20.5 });
+    await key(el, 'ArrowRight', false);
+    await key(el, 'ArrowRight', false);
+    expect(of(el, 'preview').map((c) => c[1])).toEqual([21, 21.5]);
+    const low = await mountH({ ...numberView, value: 10.5 });
+    await key(low, 'PageDown');
+    expect(of(low, 'preview')).toEqual([['preview', 10, 'key']]);
+  });
+
+  it('Home and End go to min and max (the default keys, no keyStep)', async () => {
+    const el = await mountH({ ...numberView, keyStep: undefined, value: 20 });
+    await key(el, 'Home');
+    await key(el, 'End');
+    expect(of(el, 'preview').map((c) => c[1])).toEqual([10, 30]);
+    expect(SliderController.step('position', 'Home', 20, 30, 10)).toBe(10);
+    expect(SliderController.step('position', 'ArrowDown', 10, 30, 10)).toBe(10);
+    expect(SliderController.step('position', 'PageDown', 15, 30, 10)).toBe(10);
+  });
+
+  it('without valueText the default reads the percent of the range', async () => {
+    const el = await mountH({ kind: 'position', min: 10, max: 30, value: 15 });
+    expect(attr(el, 'aria-valuetext')).toBe('25%');
+  });
+
+  it('the level kind ignores min: its percent rules stay', async () => {
+    const el = await mount({ kind: 'level', min: 50, value: 20 });
+    expect(fill(el).style.height).toBe('20%');
+    expect(attr(el, 'aria-valuemin')).toBe('0');
+    await key(el, 'Home');
+    expect(of(el, 'preview')).toEqual([['preview', 1, 'key']]);
+    expect(SliderController.step('level', 'Home', 40, 100, 50)).toBe(1);
+    expect(SliderController.step('level', 'ArrowDown', 1, 100, 50)).toBe(0);
+  });
+
+  it('min 0 set explicitly draws exactly what an unset min draws', async () => {
+    for (const v of [{ kind: 'position' as const, value: 33.3 }, { kind: 'position' as const, orientation: 'horizontal' as const, max: 10800, value: 2700.4 }]) {
+      const unset = pill(await mount(v)).outerHTML;
+      document.body.innerHTML = '';
+      expect(pill(await mount({ ...v, min: 0 })).outerHTML).toBe(unset);
+      document.body.innerHTML = '';
+    }
+  });
+});
+
+describe('aria range without snap (RC4 4)', () => {
+  it('min 0.5 max 10.5: aria-valuemin and aria-valuemax both as given, unrounded', async () => {
+    const el = await mountH({ min: 0.5, max: 10.5, value: 3 });
+    expect([attr(el, 'aria-valuemin'), attr(el, 'aria-valuemax'), attr(el, 'aria-valuenow')]).toEqual(['0.5', '10.5', '3']);
+  });
+});

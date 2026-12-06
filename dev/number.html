@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core number and select writers harness</title>
+    <style>
+      /* Page grounds as dev/slider.html and dev/actions.html. Harness only, not shipped. */
+      body { margin: 0; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1; background: #0b0e14; color: #f4f6fa; }
+      .ground { padding: 24px 16px; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0; padding: 24px 16px 0; }
+      .cap { font-size: 12px; opacity: 0.7; margin: 0 0 8px; }
+      pre { font-size: 12px; margin: 12px 0 0; white-space: pre-wrap; opacity: 0.85; min-height: 14em; }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core NumberWriter and SelectWriter (plan 2.1.4: GD7-1, GD7-3, GD7-9, GD5, D-13, D-14)</h1>
+    <div class="ground">
+      <p class="cap">A fake number.lh_fixture_number (10 to 30, step 0.5, °C) and select.lh_fixture_speed. HA echoes each call after the echo delay.
+        Steps coalesce (one call 500 ms after the last tap); the slider throttles at 300 ms with a final write on release; equal values are
+        skipped against the held value; "External change" moves HA without a write (GD7-3); "Reject next call" makes HA raise once
+        (number: rollback plus "Command failed"; select: silent revert). Calls are logged as domain.service and the value only.</p>
+      <core-dev-number></core-dev-number>
+      <pre id="log"></pre>
+    </div>
+    <script type="module" src="./number.ts"></script>
+  </body>
+</html>

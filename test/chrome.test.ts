@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
+import badge080 from './fixtures/badge-chrome-0.8.0.txt?raw';
 import cluster070 from './fixtures/cluster-chrome-0.7.0.txt?raw';
 import fixture from './fixtures/lc-0.11.1-tokens.json';
 import { cssRules } from './helpers/css-rules';
-import { BADGE, CHEVRON, CLUSTER, CLUSTER_ICON, DIAL, MENU, MENU_CHECK, TILE, badgeChrome, clusterChrome, clusterRoomLayout, chipStyles, clusterStyles, dialChrome, menuStyles, tileChrome } from '../src/chrome';
+import { BADGE, CHEVRON, CHOICE, CLUSTER, CLUSTER_ICON, DIAL, MENU, MENU_CHECK, TILE, badgeChrome, badgeLayout, clusterChrome, clusterRoomLayout, chipStyles, clusterStyles, dialChrome, menuStyles, tileChrome } from '../src/chrome';
 import { glassTokens } from '../src/glass-styles';
 import { LIQUID_FONT_STACK } from '../src/font';
 import { ICONS } from '../src/icons';
@@ -14,11 +15,13 @@ import { DISABLED_OPACITY, FOCUS, PILL_MODES, THEME_VARS, UNAVAILABLE_POWER_OPAC
 // Every rule core ships must be the same rule, with the same declarations, in Liquid Climate 0.11.1 (373b340).
 const sheets = { dial: dialChrome, tile: tileChrome, badge: badgeChrome, cluster: clusterChrome } as const;
 // The one rule that is not a Liquid Climate value: the room value block of the gate 2 prototype (CHO-12).
-const NOT_LC = new Set(['.room .rv']);
+const NOT_LC = new Set(['.room .rv', '.pill.one .txt', '.pill.one .v', '.pill.noicon', '.pill.noicon .ic', '.ic.pic', '.ic.pic img', '.round .ic.pic']);
 // The one declaration that differs on purpose: core puts its own 'Liquid Inter' face before the Liquid Climate stack.
 const LC_FONT = "font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const CORE_FONT = `font-family: ${LIQUID_FONT_STACK}`;
-const asLc = (list: string[]) => list.map((d) => (d === CORE_FONT ? LC_FONT : d));
+// And one rule core aligns to the start edge (BH-C 3, visible in RTL only); Liquid Climate's copy still says left.
+const START = new Set(['badge .badge']);
+const asLc = (list: string[], at = '') => list.map((d) => (d === CORE_FONT ? LC_FONT : START.has(at) && d === 'text-align: start' ? 'text-align: left' : d));
 // liquid-core 0.6.0: hover rules sit inside @media (hover: hover), so a tap on touch leaves no hover paint. Liquid Climate
 // keeps its own copies of these sheets (only Liquid Home uses core clusterChrome and menuStyles), so the fixture stays the
 // 0.11.1 snapshot and the wrapped rule is compared, declaration for declaration, with the bare Liquid Climate rule.
@@ -35,7 +38,7 @@ describe.each(Object.entries(sheets))('%sChrome', (name, sheet) => {
     for (const [key, list] of core) {
       if (NOT_LC.has(key)) continue;
       expect(lc.has(lcKeyOf(key)), `${name}: ${key} is not in Liquid Climate`).toBe(true);
-      expect(asLc(list), `${name}: ${key}`).toEqual(lc.get(lcKeyOf(key)));
+      expect(asLc(list, `${name} ${key}`), `${name}: ${key}`).toEqual(lc.get(lcKeyOf(key)));
     }
   });
 
@@ -61,7 +64,7 @@ describe('chrome rule coverage', () => {
       [':host', '.lc', 'h2', 'button', 'button:disabled', '.press', '.press:active:not(:disabled)', 'header', 'header .titles', 'header .sub', 'header .actions', '.power', '.modes', '.mode', '.mode span', '.chips', '.chip', '.chip .txt', '.chip .k', '.chip .v', '.chip svg', '.alert', '.unavailable', '@media (prefers-reduced-motion: reduce) | .press'],
     );
     expect(keys('tile')).toEqual([':host', '.tile', 'button', 'button:disabled', '.press', '.press:active:not(:disabled)', '.power', '.power:disabled', '.body', '.name', '.sub', '.sub.err', '.sr', '.steps', '.step', '.step:disabled', '.target', '@media (prefers-reduced-motion: reduce) | .press']);
-    expect(keys('badge')).toEqual([':host', '.wrap', '.badge', 'button.badge', '.pill', '.round', '.ic', '.ic svg', '.pill .ic', '.txt', '.n', '.v']);
+    expect(keys('badge')).toEqual([':host', '.wrap', '.badge', 'button.badge', '.pill', '.round', '.ic', '.ic svg', '.pill .ic', '.txt', '.n', '.v', '.pill.one .txt', '.pill.one .v', '.pill.noicon', '.pill.noicon .ic', '.ic.pic', '.ic.pic img', '.round .ic.pic']);
     const c440 = (k: string) => `@container (min-width: 440px) | ${k}`;
     const c720 = (k: string) => `@container (min-width: 720px) | ${k}`;
     expect(keys('cluster')).toEqual([
@@ -234,7 +237,22 @@ describe('menuStyles (P3-CHO-11): the Liquid Climate menu rows', () => {
       head: { size: 12, weight: 600 },
       row: { height: 44, radius: 12, gap: 2, size: 13 },
       check: { size: 16, stroke: 2.4 },
+      popover: { gap: 6, minWidth: 188 },
+      maxHeight: 264,
     });
+  });
+
+  it('MENU.popover and MENU.maxHeight are P6-TOK-8 and P6-TOK-9: 264 = 6 + 5 x 46 + 22 + 6', () => {
+    expect(MENU.popover).toEqual({ gap: 6, minWidth: 188 });
+    expect(MENU.maxHeight).toBe(MENU.panel.padding + 5 * (MENU.row.height + MENU.row.gap) + 22 + MENU.panel.padding);
+  });
+
+  it('CHOICE is P6-TOK-10 (the row 2 chip) and P6-TOK-11 (the compact chevron from 250 px)', () => {
+    expect(CHOICE).toEqual({
+      chip: { height: 44, radius: 16, padding: '0 12px', gap: 9, size: 13, weight: 600, chevron: { size: 16, stroke: 2, opacity: 0.85 } },
+      compactChevronFrom: 250,
+    });
+    expect(CHOICE.chip.height).toBe(TILE.step);
   });
 
   it('MENU_CHECK is the Liquid Climate check path and not an ICONS entry', () => {
@@ -276,5 +294,75 @@ describe('CLUSTER.unit (the room unit after the value)', () => {
 
   it('clusterChrome.cssText is byte-identical to liquid-core 0.7.0 (2f0fd61)', () => {
     expect(clusterChrome.cssText).toBe(cluster070);
+  });
+});
+
+describe('badgeLayout (P6-TOK-1, P6-TOK-2)', () => {
+  const L = (showName: boolean, showState: boolean, showIcon: boolean, hasPicture = false) => badgeLayout({ showName, showState, showIcon, hasPicture });
+
+  it('name and state with the icon is the two-line pill, state or name alone is one line, neither is the round badge', () => {
+    expect(L(true, true, true)).toBe('two');
+    expect(L(false, true, true)).toBe('state');
+    expect(L(true, false, true)).toBe('name');
+    expect(L(false, false, true)).toBe('round');
+  });
+
+  it('all three off is the round icon badge, never an empty pill', () => {
+    expect(L(false, false, false)).toBe('round');
+    expect(L(false, false, false, true)).toBe('round');
+  });
+
+  it('no icon is the no-icon pill whenever a name or a state shows', () => {
+    expect(L(true, true, false)).toBe('noicon');
+    expect(L(false, true, false)).toBe('noicon');
+    expect(L(true, false, false)).toBe('noicon');
+  });
+
+  it('a picture never changes the layout', () => {
+    for (const n of [true, false]) for (const s of [true, false]) for (const i of [true, false]) expect(L(n, s, i, true)).toBe(L(n, s, i, false));
+  });
+});
+
+describe('badgeChrome 0.9.0 additions (P6-TOK-1, P6-TOK-3)', () => {
+  const r = cssRules(badgeChrome.cssText);
+
+  it('keeps every 0.8.0 rule: the 0.8.0 text is a prefix, the new rules come after it', () => {
+    // The one documented change: .badge aligns its text to the start edge, not left (BH-C 3, visible in RTL only).
+    const was = badge080.replace(/(\n  \.badge \{[^}]*?)text-align: left;/, '$1text-align: start;');
+    expect(was).not.toBe(badge080);
+    expect(badgeChrome.cssText.startsWith(was)).toBe(true);
+    expect(badgeChrome.cssText.length).toBeGreaterThan(badge080.length);
+  });
+
+  it('the pill text aligns to the start edge, so the two-line state sits under the name in RTL too (BH-C 3)', () => {
+    expect(r.get('.badge')).toContain('text-align: start');
+    expect(r.get('.badge')).not.toContain('text-align: left');
+  });
+
+  it('the one-line pill is the .v line (12 / 1.2 / 500 from .v) in fg, centred', () => {
+    expect(r.get('.pill.one .txt')).toEqual(['justify-content: center']);
+    expect(r.get('.pill.one .v')).toEqual(['color: var(--lc-fg)']);
+    expect(r.get('.v')).toEqual(expect.arrayContaining([`font-size: var(--ha-badge-font-size, var(--ha-font-size-s, ${BADGE.value}px))`, 'font-weight: var(--ha-font-weight-medium, 500)', 'line-height: var(--ha-line-height-condensed, 1.2)']));
+  });
+
+  it('the no-icon pill has padding 12 both sides, no circle, no -8 pull', () => {
+    expect(r.get('.pill.noicon')).toEqual([`padding: 0 ${BADGE.padding}px`]);
+    expect(r.get('.pill.noicon .ic')).toEqual(['display: none', 'margin-inline-start: 0']);
+    expect(BADGE.padding).toBe(12);
+  });
+
+  it('the picture circle is the 28 circle clipped, no ring; on the round badge 28 inside 36 with a 4 px rim', () => {
+    expect(r.get('.ic.pic')).toEqual(['overflow: hidden', 'border-radius: 50%']);
+    expect(r.get('.ic.pic img')).toEqual(['width: 100%', 'height: 100%', 'object-fit: cover', 'border-radius: 50%']);
+    expect(r.get('.pill .ic')).toEqual(expect.arrayContaining([`width: calc(var(--_size) - ${2 * BADGE.circleInset}px)`]));
+    expect(BADGE.size - 2 * BADGE.circleInset).toBe(28);
+    // 34 content box (36 less the 1px border) minus 2 x 3 padding = 28 picture, the tint 4px from the outer edge.
+    expect(r.get('.round .ic.pic')).toEqual(['box-sizing: border-box', 'width: calc(var(--_size) - 2px)', 'height: calc(var(--_size) - 2px)', `padding: ${BADGE.circleInset - 1}px`]);
+    expect(BADGE.size - 2 - 2 * (BADGE.circleInset - 1)).toBe(28);
+  });
+
+  it('adds no colour, shadow, radius value or font size of its own', () => {
+    const added = badgeChrome.cssText.slice(badge080.length);
+    expect(added).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|box-shadow|font-size|px\s+solid/i);
   });
 });

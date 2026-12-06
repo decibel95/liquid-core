@@ -32,7 +32,10 @@ describe('lookFields', () => {
   it('draws glass, blur, motion and the hint, without tint by default', () => {
     const host = draw(lookFields(look, t, () => {}));
     expect(host.querySelectorAll('[role=radiogroup]').length).toBe(2);
-    expect(host.querySelectorAll('input[type=range]').length).toBe(1);
+    // The blur is presets plus a free field now (plan 2.1.2, D-39), not a range slider; tint stays one.
+    expect(host.querySelectorAll('input[type=range]').length).toBe(0);
+    expect(host.querySelectorAll('input[type=text]').length).toBe(1);
+    expect([...host.querySelectorAll('[aria-label="Blur presets"] button')].map((b) => b.textContent!.trim())).toEqual(['8', '30', '60']);
     expect(host.textContent).toContain('Glass');
     expect(host.textContent).toContain('24 px');
     expect(host.textContent).not.toContain('Mode tint');
@@ -42,7 +45,7 @@ describe('lookFields', () => {
     const onChange = vi.fn();
     const host = draw(lookFields(look, t, onChange, { tint: true }));
     const ranges = host.querySelectorAll<HTMLInputElement>('input[type=range]');
-    expect(ranges.length).toBe(2);
+    expect(ranges.length).toBe(1);
     expect(host.textContent).toContain('Mode tint');
     expect(host.textContent).toContain('10%');
     ranges[0].value = '20';
@@ -52,9 +55,9 @@ describe('lookFields', () => {
   it('reports one changed option at a time', () => {
     const onChange = vi.fn();
     const host = draw(lookFields(look, t, onChange));
-    const range = host.querySelector<HTMLInputElement>('input[type=range]')!;
-    range.value = '40';
-    range.dispatchEvent(new Event('input'));
+    const blur = host.querySelector<HTMLInputElement>('input[type=text]')!;
+    blur.value = '40';
+    blur.dispatchEvent(new Event('change'));
     const radios = host.querySelectorAll<HTMLButtonElement>('[role=radio]');
     radios[1].click(); // glass: dark
     radios[5].click(); // motion: minimal

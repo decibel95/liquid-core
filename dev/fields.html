@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core fields harness</title>
+    <style>
+      /* Harness only, not shipped (dev/ is not in "files"). Literal colours are allowed here and nowhere in src/. */
+      body { margin: 0; font-family: Roboto, 'Noto Sans', system-ui, sans-serif; font-size: 14px; background: #888; }
+      .grounds { display: flex; flex-wrap: wrap; gap: 0; }
+      h1 { flex: 0 0 100%; margin: 0; padding: 16px; font-size: 15px; font-weight: 600; background: #fff; color: #141414; }
+      .pane { flex: 1 1 420px; box-sizing: border-box; padding: 24px 16px 40px; }
+      .pane h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+
+      /* HA's default themes, as the frontend ships them (frontend 20261028.6, the one HA 2026.11.2 serves).
+         Light: src/resources/theme/color/color.globals.ts lines 8-46 (--primary-text-color is
+         --ha-color-text-primary, semantic.globals.ts:13, neutral-05 #141414; --secondary-text-color is
+         neutral-40 #5e5e5e, semantic.globals.ts:14; --primary-color is --ha-color-primary-40 #009ac7,
+         core.globals.ts:22; --text-primary-color #ffffff, color.globals.ts:10; --divider-color
+         rgba(0, 0, 0, 0.12), color.globals.ts:20; --card-background-color #ffffff, color.globals.ts:46;
+         --rgb-primary-text-color 33, 33, 33, color.globals.ts:28).
+         Dark: color.globals.ts lines 341-350 (--card-background-color #1c1c1c, --primary-text-color #e1e1e1,
+         --secondary-text-color #9b9b9b, --divider-color rgba(225, 225, 225, 0.12)).
+         The active-row fill --ha-color-fill-neutral-quiet-hover is semantic.globals.ts:63 (light,
+         --ha-color-neutral-90 #e6e6e6, core.globals.ts:40) and :220 (dark, --ha-color-neutral-10 #202020,
+         core.globals.ts:32). On frontend 20250109.2 that variable does not exist and the editor rule falls back to
+         rgba(var(--rgb-primary-text-color), 0.12), HA's own construct (ha-combo-box.ts:33-35); the second pair of panes
+         below leaves the variable out to show that path. */
+      .ha-light { --primary-color: #009ac7; --text-primary-color: #ffffff; --primary-text-color: #141414; --secondary-text-color: #5e5e5e; --divider-color: rgba(0, 0, 0, 0.12); --card-background-color: #ffffff; --rgb-primary-text-color: 33, 33, 33; --ha-color-fill-neutral-quiet-hover: #e6e6e6; background: #ffffff; color: var(--primary-text-color); }
+      .ha-dark { --primary-color: #009ac7; --text-primary-color: #ffffff; --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --divider-color: rgba(225, 225, 225, 0.12); --card-background-color: #1c1c1c; --rgb-primary-text-color: 225, 225, 225; --ha-color-fill-neutral-quiet-hover: #202020; background: #1c1c1c; color: var(--primary-text-color); }
+      /* The 2025.1 frontend has no --ha-color-fill-* variables at all. */
+      .ha-old { --ha-color-fill-neutral-quiet-hover: initial; }
+      .ha-old.ha-light { --rgb-primary-text-color: 33, 33, 33; }
+      .ha-old.ha-dark { --rgb-primary-text-color: 225, 225, 225; }
+    </style>
+  </head>
+  <body>
+    <div class="grounds">
+      <h1>liquid-core fields: icon picker, preset number field, lookFields blur, mode chips, editor styles, YAML (plan 2.1.2). HA theme variables only.</h1>
+      <div class="pane ha-light"><h2>HA light theme, frontend 20261028.6 variables</h2><div id="light"></div></div>
+      <div class="pane ha-dark"><h2>HA dark theme, frontend 20261028.6 variables</h2><div id="dark"></div></div>
+      <div class="pane ha-light ha-old"><h2>HA light theme, frontend 20250109.2 (variable absent, fallback)</h2><div id="light-old"></div></div>
+      <div class="pane ha-dark ha-old"><h2>HA dark theme, frontend 20250109.2 (variable absent, fallback)</h2><div id="dark-old"></div></div>
+    </div>
+    <script type="module" src="./fields.ts"></script>
+  </body>
+</html>

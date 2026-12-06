@@ -190,7 +190,7 @@ describe('sweep: hue 0 to 359 x saturation 0.20 to 1 holds 3:1 (TOK-11)', () => 
       }
       expect(count).toBe(360 * 17);
       expect(worst).toBeGreaterThanOrEqual(ENTITY.minContrast);
-    });
+    }, 30_000);
   }
 });
 

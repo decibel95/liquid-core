@@ -314,13 +314,14 @@ describe('WriterOptions.logLabel', () => {
     return { calls, err };
   };
 
+  // Liquid Home 0.7 plan 2.1.4 logging fix (D-21): one string with the error code, never the error object.
   it('defaults to liquid-core', async () => {
-    const { calls, err } = await fail();
-    expect(calls).toEqual([['liquid-core: service call failed', err]]);
+    const { calls } = await fail();
+    expect(calls).toEqual([['liquid-core: service call failed (Error)']]);
   });
 
   it('prefixes the service-call-failed error with the given label', async () => {
-    const { calls, err } = await fail('Liquid Climate');
-    expect(calls).toEqual([['Liquid Climate: service call failed', err]]);
+    const { calls } = await fail('Liquid Climate');
+    expect(calls).toEqual([['Liquid Climate: service call failed (Error)']]);
   });
 });

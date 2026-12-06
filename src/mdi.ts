@@ -71,6 +71,16 @@ export const MDI_ICONS: Readonly<Record<string, IconKey>> = {
   'mdi:alert-outline': 'alert',
   'mdi:volume-off': 'volumeX',
   'mdi:volume-mute': 'volumeX',
+  // Liquid Home 0.7 (P6-TOK-4).
+  'mdi:account': 'user',
+  'mdi:account-outline': 'user',
+  'mdi:robot-vacuum': 'vacuum',
+  'mdi:robot-vacuum-variant': 'vacuum',
+  'mdi:gas-station': 'fuel',
+  'mdi:cat': 'cat',
+  'mdi:thermometer-lines': 'thermometer',
+  'mdi:power-sleep': 'moon',
+  'mdi:swap-vertical': 'swingV',
 };
 
 /**

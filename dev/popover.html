@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core choice list popover harness</title>
+    <style>
+      /* Page grounds as dev/slider.html. Harness only, not shipped. */
+      body { margin: 0; padding: 24px 16px; -webkit-font-smoothing: antialiased; }
+      body.dark { background: #0b0e14; color: #f4f6fa; }
+      body.light { background: #e7e9ee; color: #10141b; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0 0 16px; }
+      .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core choice list: select tile chip (CHOICE.chip) with the open list, 400 px column, both glasses (?glass=dark|light for one)</h1>
+    <div class="row" id="row"></div>
+    <script type="module" src="./popover.ts"></script>
+  </body>
+</html>

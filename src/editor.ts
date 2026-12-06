@@ -1,4 +1,6 @@
 import { css, html, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
+import { presetNumberField } from './fields';
+import { FOCUS } from './tokens';
 
 // Copied from Liquid Climate 0.11.1 (card editor, commit 373b340) as plain
 // template functions: the product's editor class owns state and config, these only draw fields.
@@ -42,15 +44,16 @@ export interface LookValues {
 }
 
 /**
- * The look section: glass, blur, motion and the reduced-motion hint. `opts.tint` adds the mode tint
- * slider for products that have one (Liquid Climate); Liquid Home has no look.tint and leaves it out.
+ * The look section: glass, blur, motion and the reduced-motion hint. `opts.lang` is the language tag for the decimal mark of the blur field (the product's `hass.language`); `opts.tint` adds the mode tint
+ * slider for products that have one (Liquid Climate); Liquid Home has no look.tint and leaves it out. The blur is the
+ * presets 8, 30 and 60 plus a free whole number, 0 or more with no maximum (plan 2.1.2, D-39).
  * `onChange` gets the changed option only, for example { blur: 24 } or { tint: 0.1 }.
  */
 export function lookFields(
   look: LookValues,
   t: EditorT,
   onChange: (patch: Partial<LookValues>) => void,
-  opts: { tint?: boolean } = {},
+  opts: { tint?: boolean; lang?: string } = {},
 ): TemplateResult {
   // One wrapper element (display: contents, see editorStyles): a template that starts with an
   // expression loses its first markers in happy-dom, and the tests render there.
@@ -77,16 +80,22 @@ export function lookFields(
           />
         </label>`
       : nothing}
-    <label class="field">
-      <span class="lbl range"><span>${t('core.editor.blur')}</span><span>${look.blur} px</span></span>
-      <input
-        type="range"
-        min="8"
-        max="60"
-        .value=${String(look.blur)}
-        @input=${(e: Event) => onChange({ blur: Number((e.target as HTMLInputElement).value) })}
-      />
-    </label>
+    ${presetNumberField({
+      label: t('core.editor.blur'),
+      value: look.blur,
+      presets: [8, 30, 60],
+      min: 0,
+      max: Infinity,
+      integer: true,
+      unit: 'px',
+      required: true,
+      lang: opts.lang,
+      hint: t('core.editor.blurHint'),
+      onCommit: (blur) => {
+        if (blur !== undefined) onChange({ blur });
+      },
+      t,
+    })}
     ${segField(
       t('core.editor.motion'),
       look.motion,
@@ -110,7 +119,17 @@ export function helpLink(docsUrl: string, card: string, slug: string, sectionLab
   return html`<a class="help" href=${url} target="_blank" rel="noopener noreferrer" aria-label=${t('core.editor.help', { section: sectionLabel })}>?</a>`;
 }
 
-/** Fields, segmented controls, switches, help links and focus rings of an editor, on HA's own theme variables. */
+/**
+ * Fields, segmented controls, switches, help links and focus rings of an editor, on HA's own theme variables.
+ *
+ * Shared class names of the Liquid Home 0.7 editor panels (the picker family, `LiquidPickerBase`, takes these styles,
+ * so its panels draw them in their own shadow root); their rules are written by piece C2 (below the unchanged 0.8 rules):
+ * - `.ipanel`: the picker panel (P6-TOK-15), shared by the icon panel and the fallback combobox listbox; its
+ *   `.pscroll` child is the part that scrolls under a fixed search field.
+ * - `.prow`: one 44 px panel row.
+ * - `.prow.on`: the active row, filled with HA's own list-row variable (one shared rule).
+ * Also `textarea` and `textarea.bad` (P6-TOK-14), `.vline` (P6-TOK-16), `.chips` and `.chip` (P6-TOK-13) and `.combo`.
+ */
 export const editorStyles: CSSResultGroup = css`
   :host {
     display: block;
@@ -126,9 +145,14 @@ export const editorStyles: CSSResultGroup = css`
     flex: 1 1 auto;
     min-width: 0;
     gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
   }
   .tabs button {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-width: 0;
     min-height: 44px;
     overflow: hidden;
@@ -146,6 +170,9 @@ export const editorStyles: CSSResultGroup = css`
   .tabs button.on {
     color: var(--primary-text-color);
     box-shadow: inset 0 -2px 0 var(--primary-color);
+  }
+  .tabs button:focus-visible {
+    outline-offset: -${FOCUS.width}px;
   }
   button:focus-visible,
   input:focus-visible,
@@ -280,5 +307,160 @@ export const editorStyles: CSSResultGroup = css`
     .sw span {
       transition: none;
     }
+  }
+
+  /* Liquid Home 0.7 additions (plan 2.1.2). Everything above this line is unchanged. */
+  textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 104px;
+    overflow: auto;
+    border-radius: 10px;
+    border: 1px solid var(--divider-color);
+    background: var(--card-background-color);
+    color: var(--primary-text-color);
+    padding: 10px 12px;
+    font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+    white-space: pre;
+    resize: vertical;
+  }
+  textarea.bad {
+    border-color: var(--primary-text-color);
+  }
+  textarea:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+  .vline {
+    font-size: 12px;
+    color: var(--secondary-text-color);
+  }
+  .vline svg {
+    width: 14px;
+    height: 14px;
+    vertical-align: -2px;
+    margin-inline-end: 4px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--divider-color);
+    background: none;
+    color: var(--secondary-text-color);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chip.on {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--text-primary-color);
+  }
+  .chip svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .combo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    border: 1px solid var(--divider-color);
+    background: var(--card-background-color);
+    color: var(--primary-text-color);
+    padding: 0 12px;
+  }
+  .combo:focus-within {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+  .combo input {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+  .ipanel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--divider-color);
+    background: var(--card-background-color);
+    color: var(--primary-text-color);
+    overflow: hidden;
+  }
+  .ipanel .pscroll {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 280px;
+    overflow: auto;
+  }
+  .prow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    flex: none;
+    width: 100%;
+    height: 44px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .prow svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* The one active-row fill of every editor panel: HA's own list-row fill (ha-list-item-base.ts:91-93 and
+     ha-picker-combo-box.ts:947-949 at frontend 20261028.6). On frontend 20250109.2 that variable does not exist; the
+     fallback is HA's own construct for its focused combo box row (ha-combo-box.ts:33-35). No literal colour. */
+  .prow.on {
+    background: var(--ha-color-fill-neutral-quiet-hover, rgba(var(--rgb-primary-text-color), 0.12));
   }
 `;

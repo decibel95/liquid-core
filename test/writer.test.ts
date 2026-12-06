@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntityWriter, WriterLease, WriterRegistry, type WriterOptions } from '../src/writer';
 import { debounceWrites, type WriteCall } from '../src/write-queue';
+import type { HassEntity } from '../src/types';
 import {
   ClimateWriter,
   FakeLightHA,
@@ -756,6 +757,89 @@ describe('writer errors and shared use', () => {
     expect(shown()).toBe(70);
     await vi.advanceTimersByTimeAsync(300); // echo 70 at 2300
     expect(w.local).toEqual({});
+    errors.mockRestore();
+    w.dispose();
+  });
+
+  it('a failure removes the failed send by its id, not the newest equal value: 60, 70, 60 with the FIRST 60 failing shows 60 (BH-B 1)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const states: Record<string, HassEntity> = { [LIGHT]: { entity_id: LIGHT, state: 'on', attributes: { brightness: 128 } } };
+    const pending: { reject: (err: unknown) => void; resolve: () => void }[] = [];
+    const w = new EntityWriter<LightPatch>(LIGHT, { ...lightOptions(300), schedule: debounceWrites(100) });
+    w.hass = makeHass(states, () => new Promise<void>((resolve, reject) => pending.push({ resolve, reject })));
+    for (const pct of [60, 70, 60]) {
+      w.set({ brightness_pct: pct });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(pending).toHaveLength(3);
+    pending[0].reject(new Error('x')); // the first 60 fails; 70 and the second 60 are still on their way
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.error).not.toBeNull();
+    expect(w.local).toEqual({ brightness_pct: 60 });
+    errors.mockRestore();
+    w.dispose();
+  });
+
+  it('a record without send ids (inflight assigned from outside) keeps its ids aligned: the failed 60 is dropped, 30 stays (RFX M1)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const states: Record<string, HassEntity> = { [LIGHT]: { entity_id: LIGHT, state: 'on', attributes: { brightness: 128 } } };
+    const w = new EntityWriter<LightPatch>(LIGHT, { ...lightOptions(300), schedule: debounceWrites(100) });
+    w.hass = makeHass(states, (_d, _s, data) => (data.brightness_pct === 60 ? Promise.reject(new Error('x')) : undefined));
+    w.inflight = { brightness_pct: 30 };
+    w.observe(w.hass); // 50 % reported: no match, 30 stays held without a send id
+    w.set({ brightness_pct: 60 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.error).not.toBeNull();
+    expect(w.local).toEqual({ brightness_pct: 30 });
+    errors.mockRestore();
+    w.dispose();
+  });
+
+  it('an override that calls super.rollback after an await drops the newest equal value: 60, 70, 60 with the last 60 failing shows 70 (RFX L2)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    class Deferred extends EntityWriter<LightPatch> {
+      protected override rollback(failed: Record<string, unknown>[]): void {
+        void Promise.resolve().then(() => super.rollback(failed));
+      }
+    }
+    const states: Record<string, HassEntity> = { [LIGHT]: { entity_id: LIGHT, state: 'on', attributes: { brightness: 128 } } };
+    const pending: { reject: (err: unknown) => void; resolve: () => void }[] = [];
+    const w = new Deferred(LIGHT, { ...lightOptions(300), schedule: debounceWrites(100) });
+    w.hass = makeHass(states, () => new Promise<void>((resolve, reject) => pending.push({ resolve, reject })));
+    for (const pct of [60, 70, 60]) {
+      w.set({ brightness_pct: pct });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    pending[2].reject(new Error('x'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.local).toEqual({ brightness_pct: 70 });
+    errors.mockRestore();
+    w.dispose();
+  });
+
+  it('a subclass that replaces queue.onFlushed records flush ids through noteFlush: the FIRST 60 failing shows 60 (RFX L3)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    class Replacing extends EntityWriter<LightPatch> {
+      constructor(id: string, opts: WriterOptions<LightPatch, WriteCall<LightPatch>>) {
+        super(id, opts);
+        // As Liquid Home's CoverWriter: its own handler, no base hold timer, the base send records through the hook.
+        this.queue.onFlushed = (sent) => {
+          this.noteFlush(sent);
+          this._inflight = { ...this._inflight, ...sent };
+        };
+      }
+    }
+    const states: Record<string, HassEntity> = { [LIGHT]: { entity_id: LIGHT, state: 'on', attributes: { brightness: 128 } } };
+    const pending: { reject: (err: unknown) => void; resolve: () => void }[] = [];
+    const w = new Replacing(LIGHT, { ...lightOptions(300), schedule: debounceWrites(100) });
+    w.hass = makeHass(states, () => new Promise<void>((resolve, reject) => pending.push({ resolve, reject })));
+    for (const pct of [60, 70, 60]) {
+      w.set({ brightness_pct: pct });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    pending[0].reject(new Error('x'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.local).toEqual({ brightness_pct: 60 });
     errors.mockRestore();
     w.dispose();
   });

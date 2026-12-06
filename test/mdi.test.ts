@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ICONS } from '../src/icons';
 import { iconFor, MDI_ICONS } from '../src/mdi';
 
-// P5-TOK-7: key, then the mdi names that map to it (29 rows, 66 names, 30 keys).
+// P5-TOK-7 and P6-TOK-4: key, then the mdi names that map to it (35 keys, 75 names).
 const ROWS: Record<string, string[]> = {
-  thermometer: ['thermometer', 'thermometer-low', 'thermometer-high', 'home-thermometer'],
+  thermometer: ['thermometer', 'thermometer-low', 'thermometer-high', 'home-thermometer', 'thermometer-lines'],
   wind: ['molecule-co2', 'molecule-co', 'air-filter', 'weather-windy'],
   bulb: ['lightbulb', 'lightbulb-outline', 'ceiling-light', 'floor-lamp'],
   drop: ['water', 'water-percent', 'water-outline'],
@@ -14,7 +14,7 @@ const ROWS: Record<string, string[]> = {
   flame: ['fire', 'gas-burner', 'radiator'],
   snow: ['snowflake', 'air-conditioner'],
   sun: ['white-balance-sunny', 'weather-sunny'],
-  moon: ['weather-night', 'sleep'],
+  moon: ['weather-night', 'sleep', 'power-sleep'],
   house: ['home', 'home-outline'],
   sofa: ['sofa'],
   lock: ['lock', 'lock-outline'],
@@ -34,19 +34,24 @@ const ROWS: Record<string, string[]> = {
   leaf: ['leaf', 'sprout'],
   alert: ['alert', 'alert-outline'],
   volumeX: ['volume-off', 'volume-mute'],
+  user: ['account', 'account-outline'],
+  vacuum: ['robot-vacuum', 'robot-vacuum-variant'],
+  fuel: ['gas-station'],
+  cat: ['cat'],
+  swingV: ['swap-vertical'],
 };
 
-describe('MDI_ICONS (P5-TOK-7)', () => {
+describe('MDI_ICONS (P5-TOK-7, P6-TOK-4)', () => {
   it('every mapped key exists in ICONS', () => {
     for (const key of Object.values(MDI_ICONS)) expect(Object.prototype.hasOwnProperty.call(ICONS, key), key).toBe(true);
   });
 
-  it('holds the 66 names of the table, each on its key', () => {
+  it('holds the 75 names of the table, each on its key', () => {
     const expected: Record<string, string> = {};
     for (const [key, names] of Object.entries(ROWS)) for (const n of names) expected['mdi:' + n] = key;
-    expect(Object.keys(expected)).toHaveLength(66);
+    expect(Object.keys(expected)).toHaveLength(75);
     expect(MDI_ICONS).toEqual(expected);
-    expect(new Set(Object.values(MDI_ICONS)).size).toBe(30);
+    expect(new Set(Object.values(MDI_ICONS)).size).toBe(35);
   });
 
   it('iconFor resolves an ICONS key, an mdi name and falls back to undefined', () => {

@@ -15,10 +15,12 @@ import type {
   GridOptions,
   HaConnectionLike,
   HapticType,
+  HassLabel,
   HassServiceTarget,
   HomeAssistant,
   KeypadCallbacks,
   KeypadView,
+  LabelRegistryEntry,
   SeriesPoint,
   SeriesSnapshot,
   ServiceRef,
@@ -193,5 +195,113 @@ describe('0.8.0 parts final in the scaffold', () => {
     expect(core.iconFor(undefined)).toBeUndefined();
     expect(core.iconFor(null)).toBeUndefined();
     for (const [name, key] of Object.entries(core.MDI_ICONS)) expect(core.iconFor(name)).toBe(key);
+  });
+});
+
+// The liquid-core 0.9.0 API (Liquid Home 0.7 plan D-4 and 2.1), defined by the C0 scaffold. Every name is exported from
+// the package entry; stub bodies are written and tested by C1 (pickers), C2 (icon picker, fields, YAML), C3 (action
+// editor), C4 (number, select, errors, the choice action), C5 (popover) and C6 (badge rules, tokens, icons). The icon
+// keys user, vacuum, fuel and cat of D-4 are added by C6 with their converter check.
+describe('the 0.9.0 names of plan D-4 are exported', () => {
+  const values = [
+    ['LiquidPickerBase', 'function'],
+    ['LiquidEntityPicker', 'function'],
+    ['LiquidAreaPicker', 'function'],
+    ['LiquidDevicePicker', 'function'],
+    ['LiquidLabelPicker', 'function'],
+    ['LiquidIconPicker', 'function'],
+    ['LiquidNavigationField', 'function'],
+    ['PICKER_ELEMENTS', 'object'],
+    ['pickerTag', 'function'],
+    ['loadHaSelectors', 'function'],
+    ['readLabels', 'function'],
+    ['placePanel', 'function'],
+    ['presetNumberField', 'function'],
+    ['parseTypedNumber', 'function'],
+    ['modeChips', 'function'],
+    ['lookFields', 'function'],
+    ['editorStyles', 'object'],
+    ['parseYamlMap', 'function'],
+    ['dumpYaml', 'function'],
+    ['dumpFlowYaml', 'function'],
+    ['LiquidActionEditorBase', 'function'],
+    ['writeAction', 'function'],
+    ['safeUrl', 'function'],
+    ['safeNavigatePath', 'function'],
+    ['numberRange', 'function'],
+    ['snapClamp', 'function'],
+    ['stepDecimals', 'function'],
+    ['numberDecimals', 'function'],
+    ['formatNumber', 'function'],
+    ['isHugeRange', 'function'],
+    ['numberService', 'function'],
+    ['NumberWriter', 'function'],
+    ['optionLabel', 'function'],
+    ['selectService', 'function'],
+    ['SelectWriter', 'function'],
+    ['ChoiceListController', 'function'],
+    ['renderChoiceList', 'function'],
+    ['popoverStyles', 'object'],
+    ['placePopover', 'function'],
+    ['badgeLayout', 'function'],
+    ['errorCode', 'function'],
+    ['CHOICE', 'object'],
+    ['PICKER', 'object'],
+    ['EDITOR', 'object'],
+    ['NUMBER', 'object'],
+  ] as const;
+  for (const [name, type] of values) it(`${name} (${type})`, () => expect(typeof core[name]).toBe(type));
+
+  it('MENU.popover and MENU.maxHeight', () => {
+    expect([typeof core.MENU.popover, core.MENU.maxHeight]).toEqual(['object', 264]);
+  });
+
+  it('every picker class extends LiquidPickerBase, and the action editor and pickers are LitElement classes', () => {
+    for (const cls of Object.values(core.PICKER_ELEMENTS)) expect(cls.prototype).toBeInstanceOf(core.LiquidPickerBase);
+    expect(Object.getPrototypeOf(core.LiquidPickerBase)).toBe(Object.getPrototypeOf(core.LiquidActionEditorBase));
+  });
+
+  it('the 0.9.0 types (compile-time)', () => {
+    const name: ActionName = 'choice';
+    const host: ActionHost = { openSheet: () => undefined, confirm: async () => true, toast: () => undefined, openChoice: () => undefined };
+    const bare: ActionHost = { openSheet: () => undefined, confirm: async () => true, toast: () => undefined };
+    const label: HassLabel = { label_id: 'lh_fixture_label', name: 'Fixture' };
+    const entry: LabelRegistryEntry = { ...label, icon: null, color: null, description: null, created_at: 0, modified_at: 0 };
+    expect([name, typeof host.openChoice, bare.openChoice, entry.label_id]).toEqual(['choice', 'function', undefined, 'lh_fixture_label']);
+  });
+});
+
+describe('0.9.0 parts final in the scaffold', () => {
+  it('PICKER_ELEMENTS maps the six keys to their classes', () => {
+    expect(core.PICKER_ELEMENTS).toEqual({
+      entity: core.LiquidEntityPicker,
+      area: core.LiquidAreaPicker,
+      device: core.LiquidDevicePicker,
+      label: core.LiquidLabelPicker,
+      icon: core.LiquidIconPicker,
+      navigation: core.LiquidNavigationField,
+    });
+  });
+
+  it('pickerTag: <prefix>-<key>-picker, the navigation field <prefix>-navigation-field, distinct per product', () => {
+    expect(core.pickerTag('liquid-home', 'entity')).toBe('liquid-home-entity-picker');
+    expect(core.pickerTag('liquid-climate', 'entity')).toBe('liquid-climate-entity-picker');
+    expect(core.pickerTag('liquid-home', 'icon')).toBe('liquid-home-icon-picker');
+    expect(core.pickerTag('liquid-home', 'navigation')).toBe('liquid-home-navigation-field');
+    const keys = Object.keys(core.PICKER_ELEMENTS) as (keyof typeof core.PICKER_ELEMENTS)[];
+    const tags = keys.flatMap((k) => [core.pickerTag('liquid-home', k), core.pickerTag('liquid-climate', k)]);
+    expect(new Set(tags).size).toBe(tags.length);
+    // Valid custom element names: lower case, a hyphen, starting with a letter.
+    for (const tag of tags) expect(tag).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)+$/);
+  });
+
+  it('normalizeAction accepts the bare choice action', () => {
+    expect(core.normalizeAction('choice')).toEqual({ action: 'choice' });
+    expect(core.normalizeAction({ action: 'choice' })).toEqual({ action: 'choice' });
+  });
+
+  it('the neutral fallback answers without Home Assistant', async () => {
+    expect(await core.loadHaSelectors()).toBe(false);
+    expect(await core.readLabels(undefined)).toBeNull();
   });
 });

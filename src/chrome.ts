@@ -124,19 +124,28 @@ const COMPACT_MIN: Readonly<Record<string, number>> = {
   sensor: 6,
   lock: 6,
   alarm_control_panel: 8,
+  number: 6,
+  input_number: 6,
+  select: 6,
+  input_select: 6,
 };
 
+/** P6-CHO-16 A: compact number tiles take the full row (the steps need it); any other compact tile takes 6 or 8. */
+const COMPACT_FULL: readonly string[] = ['number', 'input_number'];
+
 /**
- * The tile's grid options (P5-TOK-5, GD15, GD17). compact `{ columns: 6, rows: 1, min_columns }` with min_columns 4 for
- * the on/off domains, 6 for light, fan, cover, media_player, sensor and lock, 8 for alarm_control_panel (whose columns
- * are 8 too); default `{ columns: 12, rows: 2, min_columns: 6 }`. Lock and alarm tiles have no default size (GD17):
- * they always get the compact options. A new object on every call.
+ * The tile's grid options (P5-TOK-5, GD15, GD17, P6-CHO-16 A). compact `{ columns: 6, rows: 1, min_columns }` with
+ * min_columns 4 for the on/off domains, 6 for light, fan, cover, media_player, sensor, lock, number, input_number, select
+ * and input_select, 8 for alarm_control_panel (whose columns are 8 too); compact number and input_number take 12
+ * columns; default `{ columns: 12, rows: 2, min_columns: 6 }`. Lock and alarm tiles have no default size (GD17): they
+ * always get the compact options. A new object on every call.
  */
 export function tileGridOptions(size: 'compact' | 'default', domain: string): GridOptions {
   const compact = size === 'compact' || domain === 'lock' || domain === 'alarm_control_panel';
   if (!compact) return { columns: 12, rows: 2, min_columns: 6 };
   const min = Object.prototype.hasOwnProperty.call(COMPACT_MIN, domain) ? COMPACT_MIN[domain] : 4;
-  return { columns: min === 8 ? 8 : 6, rows: 1, min_columns: min };
+  const columns = COMPACT_FULL.includes(domain) ? 12 : min === 8 ? 8 : 6;
+  return { columns, rows: 1, min_columns: min };
 }
 
 /** The lock and alarm cards' grid options (P5-TOK-5, GD16): full width, rows by content, min 6 and 8 columns. */
@@ -214,6 +223,24 @@ export const MENU = {
   row: { height: 44, radius: 12, gap: 2, size: 13 },
   /** .mcheck svg width and height, menu.ts:123; stroke width, menu.ts:466. */
   check: { size: 16, stroke: 2.4 },
+  /**
+   * P6-TOK-8: the choice list popover (Liquid Home 0.7, popover.ts) opens `gap` px under its anchor, as wide as the
+   * anchor and at least `minWidth`.
+   */
+  popover: { gap: 6, minWidth: 188 },
+  /** P6-TOK-9: the popover's height cap (6 + 5 x 46 + 22 + 6), overflow-y auto. */
+  maxHeight: 264,
+} as const;
+
+/** The select tile's choice controls (Liquid Home 0.7). */
+export const CHOICE = {
+  /**
+   * P6-TOK-10: the row 2 chip, one button: height, radius, padding, gap, the option text size and weight, and its
+   * ICONS.chevronDown size, stroke and opacity.
+   */
+  chip: { height: 44, radius: 16, padding: '0 12px', gap: 9, size: 13, weight: 600, chevron: { size: 16, stroke: 2, opacity: 0.85 } },
+  /** P6-TOK-11: the compact tile shows its trailing chevron from this tile width; below it the tile alone is the target. */
+  compactChevronFrom: 250,
 } as const;
 
 const RADIUS = unsafeCSS(THEME_VARS.radius);
@@ -551,6 +578,32 @@ export const tileChrome = css`
   }
 `;
 
+/**
+ * The badge drawings of the show_* rules (Liquid Home 0.7, P6-TOK-1, P6-TOK-2): `round` the icon badge, `two` name over
+ * state, `state` the state line only, `name` the name line only, `noicon` the pill without the icon circle.
+ */
+export type BadgeLayout = 'round' | 'two' | 'state' | 'name' | 'noicon';
+
+/** What decides the badge drawing: the three show_* options and whether an entity picture is shown (P6-TOK-3). */
+export interface BadgeLayoutInput {
+  showName: boolean;
+  showState: boolean;
+  showIcon: boolean;
+  hasPicture: boolean;
+}
+
+/**
+ * The badge drawing for the show_* options (P6-TOK-1, P6-TOK-2: all three off draws `round`, never an empty pill).
+ * `noicon` is every layout with the icon off; the card then draws one line when only one of name and state shows
+ * (`.one`, see badgeChrome). The picture changes the circle, never the layout.
+ */
+export function badgeLayout({ showName, showState, showIcon }: BadgeLayoutInput): BadgeLayout {
+  if (!showName && !showState) return 'round';
+  if (!showIcon) return 'noicon';
+  if (showName && showState) return 'two';
+  return showState ? 'state' : 'name';
+}
+
 /** Badge chrome: HA badge sizes through its theme tokens, pill and round shapes, icon circle, name and value. */
 export const badgeChrome = css`
   :host {
@@ -583,7 +636,7 @@ export const badgeChrome = css`
     box-shadow:
       inset 0 1px 0 var(--lc-shine),
       ${unsafeCSS(BADGE.shadow)};
-    text-align: left;
+    text-align: start;
   }
   button.badge {
     cursor: pointer;
@@ -637,6 +690,40 @@ export const badgeChrome = css`
     line-height: var(--ha-line-height-condensed, 1.2);
     letter-spacing: 0.1px;
     white-space: nowrap;
+  }
+  /* Liquid Home 0.7 (P6-TOK-1, P6-TOK-3), appended after every 0.8.0 rule. */
+  /* One line (state or name only): the .v line, in fg, centred in the pill. */
+  .pill.one .txt {
+    justify-content: center;
+  }
+  .pill.one .v {
+    color: var(--lc-fg);
+  }
+  /* No icon: padding 12 both sides, no circle, no -8 pull; the glass stays plain (the card sets no tint). */
+  .pill.noicon {
+    padding: 0 ${BADGE.padding}px;
+  }
+  .pill.noicon .ic {
+    display: none;
+    margin-inline-start: 0;
+  }
+  /* The entity picture fills the circle, clipped, no ring. */
+  .ic.pic {
+    overflow: hidden;
+    border-radius: 50%;
+  }
+  .ic.pic img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+  /* Round badge: the 28 circle (the badge less its 1px border and 3px, so 4px from the edge) inside the 36, the tint as its rim. */
+  .round .ic.pic {
+    box-sizing: border-box;
+    width: calc(var(--_size) - 2px);
+    height: calc(var(--_size) - 2px);
+    padding: ${BADGE.circleInset - 1}px;
   }
 `;
 

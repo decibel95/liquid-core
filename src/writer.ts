@@ -9,10 +9,13 @@
  * 3. The dial maps `this._queue.hold()` to `this._lease.hold()` and `this._queue.release()` to `this._lease.endHold()`.
  * 4. A call without a domain goes to the entity's own domain (Liquid Climate defaulted to climate).
  */
+import { errorCode } from './errors';
 import { WriteQueue, type WriteCall, type WriteSchedule } from './write-queue';
 import type { HassEntity, HomeAssistant } from './types';
 
 const ERROR_MS = 6000;
+/** The echo base ends at most this long after the last send, or after the hold when that is longer (the send timeout). */
+const ECHO_MS = 10_000;
 
 export interface WriterOptions<P extends object, C extends WriteCall<P>> {
   /** The calls for a coalesced change; see WriteQueueOptions.build. */
@@ -44,7 +47,15 @@ export interface WriterOptions<P extends object, C extends WriteCall<P>> {
   errorKey?: string;
   /** Prefix of the service-call-failed console error. Default `liquid-core`. */
   logLabel?: string;
+  /**
+   * A failed call rolls back without setting `error` (no fixed error text on the card; the console line still goes
+   * out). The select writer's silent revert (GD7-9): HA's own toast is the only message. Default false.
+   */
+  silentFailure?: boolean;
 }
+
+/** The send id of a held value that no flush of this writer recorded (inflight assigned from outside, a subclass record). */
+const NO_ID = -1;
 
 /** Equal values, arrays compared item by item (hs_color). */
 function same(a: unknown, b: unknown): boolean {
@@ -56,6 +67,9 @@ function same(a: unknown, b: unknown): boolean {
  * Optimistic writes for one entity: the write queue, the values already sent but not yet reported back, and the last
  * error. There is one writer per entity id, shared by every card showing that entity (see WriterRegistry), so a tile and
  * the control in its sheet coalesce into one queue and agree on what is pending.
+ *
+ * A subclass that replaces `queue.onFlushed` (its own hold rules) calls `noteFlush(sent)` from its handler, before it
+ * adds `sent` to `_inflight`: the per-key send records then carry the flush id, so a failed call drops only its own value.
  */
 export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P>> {
   /**
@@ -83,10 +97,43 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
   /**
    * Per in-flight key: every value sent and not yet reported, oldest first; the entity's value for the key when it was
    * first sent (`seen`, then the last one reported); and the entity's state when the key was last sent (for `answered`).
-   * A newly reported value equal to an older send drops it and what came before, but keeps the newest held. A report
-   * that leaves the key's value unchanged is not an echo at all, so it ends nothing.
+   * A newly reported value equal to an older send drops it and what came before, but keeps the newest held (with
+   * `echoEndsOlder` it counts as the newest send it equals, which ends the hold of every older send too). A report
+   * that leaves the key's value unchanged is not an echo at all, so it ends nothing. `ids` runs beside `values`, one per
+   * value: the flush each value went out in (NO_ID, -1, when no flush of this writer recorded it), so a failed call
+   * drops its own value, not an equal one sent later (BH-B 1).
    */
-  protected sent = new Map<string, { values: unknown[]; seen?: unknown; from?: string }>();
+  protected sent = new Map<string, { values: unknown[]; ids?: number[]; seen?: unknown; from?: string }>();
+  /**
+   * Opt-in for a subclass (the number and select writers): keep the echo base (see `unechoed`). Off by default, so the
+   * other writers keep no extra state or timer.
+   */
+  protected trackEchoes = false;
+  /**
+   * Opt-in for a subclass (the number and select writers): a report equal to the newest send ends the hold of every
+   * older send too (B, A, B sent, B reported once: nothing stays held, so an external change shows at once). Off by
+   * default: the other writers keep holding the newest send through a stale echo of an equal older one (parity note 1).
+   */
+  protected echoEndsOlder = false;
+  /**
+   * The echo record (with `trackEchoes`), per key and apart from the display hold: every call still outstanding, by
+   * send id, oldest first, and the entity's value for the key when last seen (a report that leaves it unchanged is no
+   * echo). HA runs calls in order, so a report counts as the OLDEST outstanding send of that value: it and every older
+   * send are done, newer sends stay out. A failed call is dropped by its id. Everything ends ECHO_MS (or `hold`, when
+   * longer) after the last send. The display hold (`hold`, write_hold, which may be 0) never ends it.
+   */
+  private echoes = new Map<string, { sends: { id: number; value: unknown }[]; seen: unknown }>();
+  private echoTimer?: ReturnType<typeof setTimeout>;
+  private sendId = 0;
+  /** The last flush id handed out by `noteFlush`. */
+  private flushSeq = 0;
+  /** The id `noteFlush` recorded for the flush about to be sent; `send` takes it (and clears it) for its rollback. */
+  private pendingFlush?: number;
+  /**
+   * The flush whose calls `rollback` drops, set by `send` around the hook. Undefined outside it (a rollback after an
+   * await, or called directly): `rollback` then drops the newest equal value.
+   */
+  private failedFlushId?: number;
   private disposed = false;
   private inflightTimer?: ReturnType<typeof setTimeout>;
   private errorTimer?: ReturnType<typeof setTimeout>;
@@ -116,18 +163,35 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
     };
     this.queue.onFlushed = (sent) => {
       // A send after dispose (pending changes go out) starts no hold: nobody shows it.
-      if (this.disposed) return;
-      this.clearOnIdle = false;
-      const s = this.entity();
-      for (const [key, value] of Object.entries(sent)) {
-        const rec = key in this._inflight ? this.sent.get(key) : undefined;
-        if (rec) this.sent.set(key, { ...rec, values: [...rec.values, value], from: s?.state });
-        else this.sent.set(key, { values: [value], seen: s ? this.stateOf(s, key) : undefined, from: s?.state });
+      if (this.disposed) {
+        this.pendingFlush = undefined;
+        return;
       }
+      this.clearOnIdle = false;
+      this.noteFlush(sent);
       this._inflight = { ...this._inflight, ...sent };
       clearTimeout(this.inflightTimer);
       this.inflightTimer = setTimeout(() => this.clearInflight(), this.hold * 1000);
     };
+  }
+
+  /**
+   * Hook: record a flush in the per-key send records (`sent`): a new flush id, then each key of `sent` appended with
+   * that id (a key not in `_inflight` starts a new record). Returns the id. The base `queue.onFlushed` calls it; a
+   * subclass that replaces that handler calls it from its own, before adding `sent` to `_inflight`, so a failed call
+   * drops only its own value (BH-B 1). The queue sends right after `onFlushed`, in the same task, and `send` takes the id.
+   * Without it a failed call drops the newest equal value.
+   */
+  protected noteFlush(sent: P): number {
+    const id = ++this.flushSeq;
+    this.pendingFlush = id;
+    const s = this.entity();
+    for (const [key, value] of Object.entries(sent)) {
+      const rec = key in this._inflight ? this.sent.get(key) : undefined;
+      if (rec) this.sent.set(key, { ...rec, values: [...rec.values, value], ids: [...idsOf(rec), id], from: s?.state });
+      else this.sent.set(key, { values: [value], ids: [id], seen: s ? this.stateOf(s, key) : undefined, from: s?.state });
+    }
+    return id;
   }
 
   /** Values sent but not yet reflected by the entity. Assigning it resets the per-key send records. */
@@ -194,23 +258,89 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
   observe(hass: HomeAssistant): void {
     this.hass = hass;
     const s = this.entity();
-    if (!s || !Object.keys(this._inflight).length) return;
+    if (!s) return;
+    if (this.echoes.size) this.reconcileEchoes(s);
+    if (!Object.keys(this._inflight).length) return;
     this.reconcile(s);
+  }
+
+  private matcher(): (key: string, actual: unknown, sent: unknown) => boolean {
+    return this.opts.matches ?? ((_k: string, actual: unknown, sent: unknown) => same(actual, sent));
+  }
+
+  /** The index of the newest value in `values` that `actual` counts as, or -1. */
+  private newestMatch(key: string, actual: unknown, values: unknown[]): number {
+    const matches = this.matcher();
+    let i = values.length - 1;
+    while (i >= 0 && !matches(key, actual, values[i])) i--;
+    return i;
+  }
+
+  /**
+   * With `trackEchoes`: the value of the newest outstanding send for `key` in the echo record (see `echoes`), kept apart
+   * from the display hold so a short or zero `hold` does not end it; undefined when nothing is outstanding. The base of
+   * an equal-value skip: HA runs calls in order, so the newest outstanding send is where the entity ends up.
+   */
+  protected unechoed(key: string): { value: unknown } | undefined {
+    const sends = this.echoes.get(key)?.sends;
+    return sends?.length ? { value: sends[sends.length - 1].value } : undefined;
+  }
+
+  private reconcileEchoes(s: HassEntity): void {
+    const matches = this.matcher();
+    for (const [key, rec] of [...this.echoes]) {
+      const actual = this.stateOf(s, key);
+      if (same(actual, rec.seen)) continue;
+      rec.seen = actual;
+      // The oldest outstanding send of that value: it and everything sent before it are done.
+      const i = rec.sends.findIndex((e) => matches(key, actual, e.value));
+      if (i >= 0) rec.sends = rec.sends.slice(i + 1);
+      if (!rec.sends.length) this.echoes.delete(key);
+    }
+    if (!this.echoes.size) clearTimeout(this.echoTimer);
+  }
+
+  /** Records the calls of one send in the echo record; returns the send id of each call. */
+  private noteEchoes(sets: Record<string, unknown>[]): number[] {
+    const s = this.entity();
+    const ids = sets.map((set) => {
+      const id = ++this.sendId;
+      for (const [key, value] of Object.entries(set)) {
+        const rec = this.echoes.get(key) ?? { sends: [], seen: s ? this.stateOf(s, key) : undefined };
+        rec.sends.push({ id, value });
+        this.echoes.set(key, rec);
+      }
+      return id;
+    });
+    clearTimeout(this.echoTimer);
+    this.echoTimer = setTimeout(() => this.echoes.clear(), Math.max(this.hold * 1000, ECHO_MS));
+    return ids;
+  }
+
+  /** Calls failed (by send id): they are no longer on their way. */
+  private dropEchoes(ids: number[]): void {
+    for (const [key, rec] of [...this.echoes]) {
+      rec.sends = rec.sends.filter((e) => !ids.includes(e.id));
+      if (!rec.sends.length) this.echoes.delete(key);
+    }
+    if (!this.echoes.size) clearTimeout(this.echoTimer);
   }
 
   /** Hook: drops the in-flight values `s` caught up with; `observe` calls it while any are in flight. */
   protected reconcile(s: HassEntity): void {
-    const matches = this.opts.matches ?? ((_k: string, actual: unknown, sent: unknown) => same(actual, sent));
     const next = { ...this._inflight } as Record<string, unknown>;
     for (const key of Object.keys(next)) {
-      const rec = this.sent.get(key) ?? { values: [next[key]] };
+      const rec = this.sent.get(key) ?? { values: [next[key]], ids: [NO_ID] };
       const actual = this.stateOf(s, key);
       const answered = rec.from !== undefined && !!this.opts.answered?.(s, key, rec.from);
       // Unchanged since the last report (or since the send): another attribute moved, not this key's echo.
       if (!answered && 'seen' in rec && same(actual, rec.seen)) continue;
       rec.seen = actual;
-      const i = rec.values.findIndex((v) => matches(key, actual, v));
-      if (i >= 0) rec.values = rec.values.slice(i + 1);
+      const i = this.echoEndsOlder ? this.newestMatch(key, actual, rec.values) : rec.values.findIndex((v) => this.matcher()(key, actual, v));
+      if (i >= 0) {
+        rec.ids = idsOf(rec).slice(i + 1);
+        rec.values = rec.values.slice(i + 1);
+      }
       if (!rec.values.length || answered) {
         delete next[key];
         this.sent.delete(key);
@@ -274,6 +404,8 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
     this.flushNow();
     clearTimeout(this.inflightTimer);
     clearTimeout(this.errorTimer);
+    clearTimeout(this.echoTimer);
+    this.echoes.clear();
     if (!this.queue.isBusy) this.inflight = {} as P;
     this.listeners.clear();
   }
@@ -281,6 +413,9 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
   private async send(calls: Omit<C, 'sets'>[], sets: Record<string, unknown>[]): Promise<void> {
     const hass = this.hass;
     if (!hass) return;
+    const flushId = this.pendingFlush;
+    this.pendingFlush = undefined;
+    const ids = this.trackEchoes && !this.disposed ? this.noteEchoes(sets) : undefined;
     this.sendStarted();
     this.changed();
     let i = 0;
@@ -290,9 +425,19 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
         await hass.callService(c.domain ?? this.entityId.split('.')[0], c.service, c.data);
       }
     } catch (err) {
-      console.error(`${this.opts.logLabel ?? 'liquid-core'}: service call failed`, err);
+      // One fixed string: the error code only, never the error object, its message or the service data (D-21).
+      console.error(`${this.opts.logLabel ?? 'liquid-core'}: service call failed (${errorCode(err)})`);
       if (this.disposed) return;
-      this.rollback(sets.slice(i));
+      if (ids) this.dropEchoes(ids.slice(i));
+      // Restored, not cleared: a send that fails inside an override of the hook does not end this one's id.
+      const prev = this.failedFlushId;
+      this.failedFlushId = flushId;
+      try {
+        this.rollback(sets.slice(i));
+      } finally {
+        this.failedFlushId = prev;
+      }
+      if (this.opts.silentFailure) return;
       // Always the fixed string: an error's own text never reaches the card (BH-C 1).
       this.error = this.opts.t?.(hass, this.opts.errorKey ?? 'common.commandFailed') ?? 'Command failed';
       clearTimeout(this.errorTimer);
@@ -318,16 +463,29 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
 
   /**
    * Hook: a call failed (writer not disposed), before `error` is set. `failed` is what it and the later calls set. Drops
-   * only those values; a key keeps its earlier sends held. With nothing left in flight the hold timer stops.
+   * only the values of the flush they went out in (an equal value sent later stays held, BH-B 1); a key keeps its other
+   * sends held. Without the flush id (called after an await or outside a failed send, or a flush no `noteFlush`
+   * recorded) it drops the newest equal value. With nothing left in flight the hold timer stops.
    */
   protected rollback(failed: Record<string, unknown>[]): void {
+    const flushId = this.failedFlushId;
     const next = { ...this._inflight } as Record<string, unknown>;
     for (const set of failed) {
       for (const [key, value] of Object.entries(set)) {
         const rec = this.sent.get(key);
-        let at = rec ? rec.values.length - 1 : -1;
-        while (at >= 0 && !same(rec!.values[at], value)) at--;
-        if (at >= 0) rec!.values.splice(at, 1);
+        if (rec) {
+          const ids = idsOf(rec);
+          let at = flushId === undefined ? -1 : ids.lastIndexOf(flushId);
+          if (flushId === undefined) {
+            at = rec.values.length - 1;
+            while (at >= 0 && !same(rec.values[at], value)) at--;
+          }
+          if (at >= 0) {
+            rec.values.splice(at, 1);
+            ids.splice(at, 1);
+          }
+          rec.ids = ids;
+        }
         if (rec?.values.length) next[key] = rec.values[rec.values.length - 1];
         else {
           delete next[key];
@@ -338,6 +496,11 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
     this._inflight = next as P;
     if (!Object.keys(next).length) clearTimeout(this.inflightTimer);
   }
+}
+
+/** A record's send ids, one per value: its own when they line up with the values, else NO_ID for each. */
+function idsOf(rec: { values: unknown[]; ids?: number[] }): number[] {
+  return rec.ids && rec.ids.length === rec.values.length ? [...rec.ids] : rec.values.map(() => NO_ID);
 }
 
 /** What the registry and lease need from a writer. */

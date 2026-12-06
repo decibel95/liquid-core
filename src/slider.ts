@@ -14,7 +14,8 @@ import { SLIDER } from './tokens';
  * - `level`: brightness in percent, 0 is off. Keys per CHO-8 (arrows 1 %, Page Up/Down 10 %, Home 1 %,
  *   End 100 %, Down from 1 % turns off). aria-valuenow is max(1, round(value)) while on, 0 when off.
  * - `position`: a 0 to 100 position along the pill with no off (White: kelvin position, Colour: hue
- *   position). Arrows 1, Page Up/Down 10, Home 0, End 100. The caller supplies the value text.
+ *   position). Arrows 1, Page Up/Down 10, Home `min` (0), End `max` (100). The caller supplies the value text. Since
+ *   0.9.0 `min` (P6-TOK-12) lets a number range start anywhere.
  * - `toggle` (TOK-8): on/off-only lights. Full or empty, role switch. A tap, a mouse drag (Q6), Space or Enter
  *   toggles. Since 0.6.0 a touch that moves beyond TAP_SLOP is a scroll, not a tap, and does not toggle; the switch
  *   also lets the browser take vertical pans (touch-action pan-y, touch and pen), which end in a pointer cancel.
@@ -41,7 +42,7 @@ export type SliderMotion = 'rich' | 'subtle' | 'minimal';
 export interface SliderCallbacks {
   /** A gesture starts: pointer down on the pill, or the first key press. Cards call hold() on their write queue. */
   onStart?(source: SliderSource): void;
-  /** Every value change inside a gesture (each pointer move that moves the value, each key step). 0 to `max` (100); for `level` 0 is off. */
+  /** Every value change inside a gesture (each pointer move that moves the value, each key step). `min` to `max` (0 to 100); for `level` 0 is off. */
   onPreview?(value: number, source: SliderSource): void;
   /** The gesture ends (pointer up or cancel, key up, blur). `value` is the last previewed value, or null when nothing changed or the pointer was cancelled (core reports no value and drops its preview; a card that already wrote during previews decides itself what a cancel commits). Cards call release(). */
   onEnd?(value: number | null, source: SliderSource): void;
@@ -54,7 +55,7 @@ export interface SliderCallbacks {
 /** What the card draws, passed to renderSlider() on every render. */
 export interface SliderView {
   kind: SliderKind;
-  /** Fill position 0 to `max` (default 100). `level`: brightness percent (unrounded is fine). Ignored by `toggle`. */
+  /** Fill position `min` to `max` (default 0 to 100). `level`: brightness percent (unrounded is fine). Ignored by `toggle`. */
   value: number;
   /** Whether the entity is on. Off draws an empty pill. */
   on: boolean;
@@ -94,6 +95,14 @@ export interface SliderView {
    */
   max?: number;
   /**
+   * Bottom of the value range, default 0 (P6-TOK-12, a number entity's `min`). Drives the fill
+   * (`(value - min) / (max - min)`), aria-valuemin, drag scaling, the default keys (clamped to the range) and Home.
+   * Meant for `position`; the `level` kind ignores it (its rules are percent rules). With `snap` set, a `position`
+   * slider counts keys from the snapped value and reads aria-valuenow unrounded (a step of 0.5); without `snap` both
+   * round as before. aria-valuemin and aria-valuemax are `min` and `max` as given, never rounded.
+   */
+  min?: number;
+  /**
    * P3-CHO-3: the same drawing as `role="progressbar"` with no focus, tabindex, pointer or key handling, and no
    * aria-disabled (unavailable still draws at TOK-9 opacity). Ignored by `toggle`, which stays a switch.
    */
@@ -127,6 +136,10 @@ const KEYS_LEVEL = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'PageUp',
 const REDUCED = '(prefers-reduced-motion: reduce)';
 const rtl = (el: Element): boolean => getComputedStyle(el).direction === 'rtl';
 const maxOf = (v: SliderView): number => v.max ?? 100;
+/** The bottom of the range: `min` (default 0); always 0 for `level`, whose rules are percent rules. */
+const minOf = (v: SliderView): number => (v.kind === 'level' ? 0 : (v.min ?? 0));
+/** `position` with `snap`: keys and aria read the snapped value unrounded (P6-TOK-12). */
+const exact = (v: SliderView): boolean => v.kind === 'position' && !!v.snap;
 /** How far (px) a touch on the switch may move before it counts as a scroll instead of a tap. */
 const TAP_SLOP = 10;
 
@@ -179,7 +192,7 @@ export class SliderController implements ReactiveController {
 
   /** The drawn state: the preview inside a gesture, otherwise the view. */
   shown(view: SliderView = this.view as SliderView): { value: number; on: boolean } {
-    if (this.preview === undefined) return { value: view.on ? clamp(view.value, 0, maxOf(view)) : 0, on: view.on };
+    if (this.preview === undefined) return { value: view.on ? clamp(view.value, minOf(view), maxOf(view)) : minOf(view), on: view.on };
     return { value: this.preview, on: view.kind === 'level' ? this.preview > 0 : true };
   }
 
@@ -280,8 +293,9 @@ export class SliderController implements ReactiveController {
     // The entity became unavailable (or read-only) mid-drag: the drag ends as cancelled and writes nothing more.
     if (!this.usable()) return this.endPointer(true);
     const max = maxOf(v);
+    const min = minOf(v);
     const p = v.orientation === 'horizontal' ? e.clientX : e.clientY;
-    const raw = clamp(d.start + ((d.sign * (p - d.p0)) / d.size) * max, 0, max);
+    const raw = clamp(d.start + ((d.sign * (p - d.p0)) / d.size) * (max - min), min, max);
     // As the prototype: under half a percent is off, anything above shows at least 1 %.
     const value = v.kind === 'level' ? (raw < 0.5 ? 0 : Math.max(1, raw)) : raw;
     if (value === d.last) return;
@@ -338,8 +352,11 @@ export class SliderController implements ReactiveController {
 
   // ---- Keyboard (CHO-8) ------------------------------------------------------------
 
-  /** The value a key leads to from `cur`, or undefined for a key the slider does not handle. `max` tops the range (End). */
-  static step(kind: Exclude<SliderKind, 'toggle'>, key: string, cur: number, max = 100): number | undefined {
+  /**
+   * The value a key leads to from `cur`, or undefined for a key the slider does not handle. `max` tops the range (End),
+   * `min` is its bottom (Home; `position` only, `level` ignores it).
+   */
+  static step(kind: Exclude<SliderKind, 'toggle'>, key: string, cur: number, max = 100, min = 0): number | undefined {
     if (kind === 'level') {
       switch (key) {
         case 'ArrowUp':
@@ -360,9 +377,9 @@ export class SliderController implements ReactiveController {
       return undefined;
     }
     const delta: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 };
-    if (key === 'Home') return 0;
+    if (key === 'Home') return min;
     if (key === 'End') return max;
-    return key in delta ? clamp(cur + delta[key], 0, max) : undefined;
+    return key in delta ? clamp(cur + delta[key], min, max) : undefined;
   }
 
   /** @internal */
@@ -377,13 +394,14 @@ export class SliderController implements ReactiveController {
     }
     if (!KEYS_LEVEL.includes(e.key) || this.drag) return;
     const shown = this.shown(v);
-    const cur = v.kind === 'level' ? levelPercent(shown.value, shown.on) : Math.round(shown.value);
+    const cur = v.kind === 'level' ? levelPercent(shown.value, shown.on) : exact(v) ? v.snap!(shown.value) : Math.round(shown.value);
     const max = maxOf(v);
+    const min = minOf(v);
     // Horizontal RTL: Left increases, Right decreases; Up and Down never swap. Read once per key gesture.
     const flip = this.key ? this.key.rtl : v.orientation === 'horizontal' && rtl(e.currentTarget as Element);
     const k = flip && e.key === 'ArrowLeft' ? 'ArrowRight' : flip && e.key === 'ArrowRight' ? 'ArrowLeft' : e.key;
     // V9 follow-up 3: a keyStep result outside the range is clamped before it is previewed and written.
-    const next = clamp((v.keyStep?.(cur, k) ?? SliderController.step(v.kind, k, cur, max)) as number, 0, max);
+    const next = clamp((v.keyStep?.(cur, k) ?? SliderController.step(v.kind, k, cur, max, min)) as number, min, max);
     e.preventDefault();
     if (!this.key) {
       this.key = { start: cur, last: cur, moved: false, rtl: flip };
@@ -544,20 +562,22 @@ export function renderSlider(c: SliderController, view: SliderView): TemplateRes
   const thin = h && view.variant === 'thin';
   const ro = !!view.readOnly && !toggle;
   const max = maxOf(view);
-  // value / (max / 100) is exact for the default max 100, so unset fields draw today's numbers.
-  const fillSize = toggle ? (on ? 100 : 0) : max > 0 ? value / (max / 100) : 0;
+  const min = minOf(view);
+  // (value - min) / ((max - min) / 100) is value / (max / 100) at the default min 0, exact for the default max 100, so
+  // unset fields draw today's numbers.
+  const fillSize = toggle ? (on ? 100 : 0) : max > min ? (value - min) / ((max - min) / 100) : 0;
   let valueNow: number | undefined;
   let valueText: string | undefined;
   if (!toggle) {
     // snap maps the read-out value only (the fill stays unsnapped); on `level` a snapped 0 is off.
     const sv = view.snap ? view.snap(value) : value;
     const off = !on || (!!view.snap && view.kind === 'level' && sv === 0);
-    valueNow = view.kind === 'level' ? levelPercent(sv, !off) : off ? 0 : Math.round(sv);
+    valueNow = view.kind === 'level' ? levelPercent(sv, !off) : off ? min : exact(view) ? sv : Math.round(sv);
     valueText = !available
       ? t(view.hass, 'core.unavailable')
       : off
         ? t(view.hass, 'core.off')
-        : (view.valueText?.(valueNow) ?? t(view.hass, 'core.percent', { value: max > 0 ? Math.round(valueNow / (max / 100)) : 0 }));
+        : (view.valueText?.(valueNow) ?? t(view.hass, 'core.percent', { value: max > min ? Math.round((valueNow - min) / ((max - min) / 100)) : 0 }));
   }
   const fill = h
     ? { width: `${fillSize}%`, 'background-color': view.color }
@@ -576,8 +596,8 @@ export function renderSlider(c: SliderController, view: SliderView): TemplateRes
     tabindex=${ro ? nothing : '0'}
     aria-label=${view.label}
     aria-orientation=${toggle || ro ? nothing : h ? 'horizontal' : 'vertical'}
-    aria-valuemin=${toggle ? nothing : 0}
-    aria-valuemax=${toggle ? nothing : Math.round(max)}
+    aria-valuemin=${toggle ? nothing : min}
+    aria-valuemax=${toggle ? nothing : max}
     aria-valuenow=${valueNow ?? nothing}
     aria-valuetext=${valueText ?? nothing}
     aria-checked=${toggle ? String(on) : nothing}

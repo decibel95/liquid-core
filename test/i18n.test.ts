@@ -85,7 +85,8 @@ const CORE08_EN: Record<string, string> = {
 
 describe('core.confirm, core.keypad and core.action keys (Liquid Home 0.6)', () => {
   it('en has the 14 keys of plan 2.1.9 with their English values', () => {
-    const keys = Object.fromEntries(Object.entries(EN).filter(([k]) => /^core\.(confirm|keypad|action)\./.test(k)));
+    // The 0.9.0 action editor keys (CORE09_EN below) share the core.action prefix; they are checked there.
+    const keys = Object.fromEntries(Object.entries(EN).filter(([k]) => /^core\.(confirm|keypad|action)\./.test(k) && !(k in CORE09_EN)));
     expect(keys).toEqual(CORE08_EN);
   });
   for (const lang of LANGUAGES) {
@@ -100,6 +101,97 @@ describe('core.confirm, core.keypad and core.action keys (Liquid Home 0.6)', () 
   it('coreT fills the placeholders', () => {
     expect(coreT(undefined, 'core.keypad.count', { count: 4 })).toBe('Digits entered: 4');
     expect(coreT(undefined, 'core.confirm.text', { action: 'Light: Turn on' })).toBe("Are you sure you want to run action 'Light: Turn on'?");
+  });
+});
+
+// Liquid Home 0.7 plan 2.1.7: the editor blocks' strings, English in every language until translated (C7). The
+// core.action editor labels are Liquid Home 0.6's editor.* action keys with their names and English values (D-37), plus
+// the labels the 0.9.0 action editor adds. Other languages are checked for presence and placeholders only.
+/** The core.editor keys that shipped before 0.9.0 (lookFields and helpLink). */
+const CORE_EDITOR_07 = ['help', 'glass', 'glassAuto', 'glassDark', 'glassLight', 'tint', 'blur', 'motion', 'motionRich', 'motionSubtle', 'motionMinimal', 'reducedMotion'].map((k) => `core.editor.${k}`);
+
+const CORE09_EN: Record<string, string> = {
+  'core.action.default': 'Default',
+  'core.action.tapCard': 'Open card',
+  'core.action.tapMoreInfo': 'More info',
+  'core.action.actionToggle': 'Toggle',
+  'core.action.actionNavigate': 'Navigate',
+  'core.action.actionUrl': 'URL',
+  'core.action.actionPerform': 'Perform action',
+  'core.action.tapNothing': 'Nothing',
+  'core.action.tap': 'Tap',
+  'core.action.iconTap': 'Icon tap',
+  'core.action.hold': 'Hold',
+  'core.action.doubleTap': 'Double tap',
+  'core.action.iconHold': 'Icon hold',
+  'core.action.iconDoubleTap': 'Icon double tap',
+  'core.action.navigationPath': 'Navigation path',
+  'core.action.url': 'URL',
+  'core.action.performAction': 'Action',
+  'core.action.targetEntity': 'Target entity',
+  'core.action.actionData': 'Data (YAML)',
+  'core.action.dataHint': 'YAML, for example brightness_pct: 100',
+  'core.action.dataInvalid': 'Not valid YAML, so it was not saved.',
+  'core.action.actionConfirmation': '{action} confirmation',
+  'core.action.confirmationText': 'Confirmation text',
+  'core.action.confirmationTextHint': "Empty uses Home Assistant's question.",
+  'core.action.confirmationExempt': 'Not asked',
+  'core.action.exemptUser': 'Do not ask {name}',
+  'core.action.actionChoice': 'Choice list',
+  'core.action.navigationReplace': 'Replace the page in history',
+  'core.action.navigationReplaceHint': 'Back goes to the page before this one. HA: navigation_replace.',
+  'core.action.otherEntity': 'Other entity',
+  'core.action.otherEntityHint': 'Opens the more-info dialog of another entity.',
+  'core.action.targetArea': 'Target area',
+  'core.action.targetDevice': 'Target device',
+  'core.action.targetLabel': 'Target label',
+  'core.action.confirmationTitle': 'Title',
+  'core.action.confirmText': 'Confirm text',
+  'core.action.dismissText': 'Dismiss text',
+  'core.action.urlHint': 'This URL will not open: use http, https or a path on this Home Assistant',
+  'core.editor.presets': '{label} presets',
+  'core.editor.blurHint': 'Whole number, 0 or more.',
+  'core.editor.writeHoldHint': 'Whole seconds, 0 to 3600. 0 means no hold, follow every echo.',
+  'core.editor.confirmPanel': 'Shown by the Liquid confirm panel.',
+  'core.picker.search': 'Search',
+  'core.picker.searchIcons': 'Search icons',
+  'core.picker.icons': 'Icons',
+  'core.picker.mdiIcons': 'mdi icon names',
+  'core.picker.noMatch': 'No match',
+  'core.picker.narrow': 'Type to narrow the list',
+  'core.picker.clear': 'Clear',
+  'core.picker.remove': 'Remove {label}',
+  'core.picker.removeHint': 'Select a value to remove it',
+  'core.picker.removed': '{label} removed',
+  'core.picker.unknownIcon': 'Unknown icon, using the default',
+  'core.picker.pathRefused': 'This path will not open: use a path on this Home Assistant',
+  'core.picker.labelIds': 'Label ids, separated by commas',
+  'core.yaml.invalid': 'Not valid YAML on line {line}, so it was not saved.',
+  'core.yaml.tooLong': 'Longer than {max} characters, so it was not saved.',
+  'core.yaml.notAllowed': 'Not allowed on line {line}: anchors, aliases, tags, more than one document and reserved keys.',
+  'core.number.decrease': 'Decrease {name}',
+  'core.number.increase': 'Increase {name}',
+  'core.choice.list': '{name} options',
+};
+
+describe('core.picker, core.action editor, core.yaml, core.number, core.choice and core.editor keys (Liquid Home 0.7)', () => {
+  it('en has the keys of plan 2.1.7 with their English values', () => {
+    const prefix = /^core\.(action|editor|picker|yaml|number|choice)\./;
+    const keys = Object.fromEntries(Object.entries(EN).filter(([k]) => prefix.test(k) && !(k in CORE08_EN) && !CORE_EDITOR_07.includes(k)));
+    expect(keys).toEqual(CORE09_EN);
+  });
+  for (const lang of LANGUAGES) {
+    it(`${lang} has every key with the placeholders of en`, () => {
+      const L = CORE_LAYER[lang];
+      for (const [k, v] of Object.entries(CORE09_EN)) {
+        expect(L[k], k).toBeTypeOf('string');
+        expect(placeholders(L[k]), k).toEqual(placeholders(v));
+      }
+    });
+  }
+  it('no value has an em-dash or an en-dash', () => {
+    const EN_DASH = String.fromCharCode(0x2013);
+    for (const L of Object.values(CORE_LAYER)) expect(Object.entries(L).filter(([, v]) => v.includes(EN_DASH) || v.includes(EM_DASH))).toEqual([]);
   });
 });
 

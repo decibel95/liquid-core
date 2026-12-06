@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>liquid-core action editor harness</title>
+    <style>
+      /* Harness only, not shipped (dev/ is not in "files"); literals are allowed here (plan 2.1.8). */
+      body { margin: 0; padding: 24px 16px; font: 14px/1.4 system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+      h1 { font-size: 15px; font-weight: 600; margin: 0 0 16px; }
+      .cols { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+      .glass { flex: 1 1 440px; max-width: 520px; padding: 24px; border-radius: 16px; }
+      /* Page grounds as dev/slider.html and dev/pickers.html: dark and light glass. */
+      .glass.dark { background: #0b0e14; color: #f4f6fa; }
+      .glass.light { background: #e7e9ee; color: #10141b; }
+      .cap { font-size: 12px; opacity: 0.7; margin: 16px 0 8px; }
+      .cap:first-child { margin-top: 0; }
+      /* The HA edit dialog stand-in: 420 px body, as the Editors board draws it. */
+      .dlg { display: flex; flex-direction: column; gap: 16px; width: 420px; max-width: 100%; box-sizing: border-box; padding: 18px 24px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); }
+      pre.log { font-size: 12px; min-height: 3em; margin: 8px 0 0; white-space: pre-wrap; opacity: 0.8; }
+
+      /*
+       * HA theme block: as dev/pickers.html, HA's default theme values at frontend 20261028.6 (commit 92bcd97, facts
+       * F-1), cited there with file and line (color.globals.ts, core.globals.ts, semantic.globals.ts).
+       */
+      .ha-light {
+        --card-background-color: #ffffff;
+        --divider-color: rgba(0, 0, 0, 0.12);
+        --primary-color: #009ac7;
+        --text-primary-color: #ffffff;
+        --primary-text-color: #141414;
+        --secondary-text-color: #5e5e5e;
+        --rgb-primary-text-color: 33, 33, 33;
+        --ha-color-fill-neutral-quiet-hover: #e6e6e6;
+      }
+      .ha-dark {
+        --card-background-color: #1c1c1c;
+        --divider-color: rgba(225, 225, 225, 0.12);
+        --primary-color: #009ac7;
+        --text-primary-color: #ffffff;
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9b9b9b;
+        --rgb-primary-text-color: 225, 225, 225;
+        --ha-color-fill-neutral-quiet-hover: #202020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>liquid-core action editor block (Editors board section 6: navigate, url, more-info, perform action, invalid data, confirmation)</h1>
+    <div class="cols">
+      <section class="glass dark ha-dark" data-glass="dark"></section>
+      <section class="glass light ha-light" data-glass="light"></section>
+    </div>
+    <script type="module" src="./action-editor.ts"></script>
+  </body>
+</html>

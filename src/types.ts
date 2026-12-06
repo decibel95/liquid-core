@@ -29,6 +29,22 @@ export interface HassArea {
   floor_id?: string | null;
 }
 
+/** A label as the label picker shows it (HA's label registry, the fields core reads). */
+export interface HassLabel {
+  label_id: string;
+  name: string;
+  icon?: string | null;
+  color?: string | null;
+}
+
+/** One entry of HA's `config/label_registry/list` answer (Liquid Home 0.7, D-7). */
+export interface LabelRegistryEntry extends HassLabel {
+  description?: string | null;
+  /** HA's creation and change times, as numbers; core does not read them. */
+  created_at?: number;
+  modified_at?: number;
+}
+
 export interface HassFloor {
   floor_id: string;
   name: string;
@@ -160,11 +176,11 @@ export interface LovelaceCardEditor extends HTMLElement {
 }
 
 /**
- * The action names of a card's action keys (plan 2.1.1, P5-TOK-14): HA's own plus `sheet` (ours). `call-service` is the
- * old name of `perform-action`. `assist` and `fire-dom-event` are not offered (P5-CHO-16 A): normalizeAction() turns them
- * into `none`.
+ * The action names of a card's action keys (plan 2.1.1, P5-TOK-14): HA's own plus `sheet` and `choice` (ours). `choice`
+ * opens the choice list of a select or input_select (Liquid Home 0.7, D-12). `call-service` is the old name of
+ * `perform-action`. `assist` and `fire-dom-event` are not offered (P5-CHO-16 A): normalizeAction() turns them into `none`.
  */
-export type ActionName = 'sheet' | 'more-info' | 'toggle' | 'navigate' | 'url' | 'perform-action' | 'call-service' | 'none';
+export type ActionName = 'sheet' | 'more-info' | 'toggle' | 'navigate' | 'url' | 'perform-action' | 'call-service' | 'choice' | 'none';
 
 /**
  * Ask before an action runs: `true` uses HA's words, an object sets them. A user whose id is in `exemptions` is not asked

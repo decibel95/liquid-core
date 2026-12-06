@@ -190,8 +190,7 @@ const P5 = { lockOpen: 'lock-open', shield: 'shield', plane: 'plane' } as const;
 
 describe('Liquid Home 0.6 icons (liquid-core 0.8.0)', () => {
   it('follow wifi in order, ICONS has 51 keys', () => {
-    expect(Object.keys(ICONS).slice(48)).toEqual(Object.keys(P5));
-    expect(Object.keys(ICONS)).toHaveLength(51);
+    expect(Object.keys(ICONS).slice(48, 51)).toEqual(Object.keys(P5));
   });
 
   for (const [key, file] of Object.entries(P5)) {
@@ -204,5 +203,31 @@ describe('Liquid Home 0.6 icons (liquid-core 0.8.0)', () => {
 
   it('lockOpen is the converter output (V13 where the gate 1 board shows v-7: same shape)', () => {
     expect(ICONS.lockOpen).toContain('V13a2');
+  });
+});
+
+// Liquid Home 0.7 icons (P6-ICO-1 to 4), in ICONS order, with their Lucide file (vacuum is Lucide disc-2).
+const P6 = { user: 'user', vacuum: 'disc-2', fuel: 'fuel', cat: 'cat' } as const;
+
+describe('Liquid Home 0.7 icons (liquid-core 0.9.0)', () => {
+  it('follow plane in order, ICONS has 55 keys', () => {
+    expect(Object.keys(ICONS).slice(51)).toEqual(Object.keys(P6));
+    expect(Object.keys(ICONS)).toHaveLength(55);
+  });
+
+  for (const [key, file] of Object.entries(P6)) {
+    it(`${key} is Lucide ${file}`, () => {
+      const svg = lucide(file);
+      expect(svg).toContain('@license lucide-static v0.460.0 - ISC');
+      expect(svg).toContain('fill="none"');
+      expect(svg).toContain('stroke="currentColor"');
+      expect(ICONS[key as keyof typeof P6]).toBe(toIconPath(svg));
+    });
+  }
+
+  it('fuel is the converter output, not the gate 1 string (F-3: the same drawing, pixel-equal at 192 px)', () => {
+    const gate1 = 'M3 22h12 M4 9h10 M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18 M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5';
+    expect(ICONS.fuel).not.toBe(gate1);
+    expect(ICONS.fuel).toBe(toIconPath(lucide('fuel')));
   });
 });

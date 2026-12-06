@@ -3,7 +3,7 @@ import { GLASS, MENU_GLASS } from '../src/glass';
 import { ICONS } from '../src/icons';
 import { PALETTE, tone } from '../src/palette';
 import { BADGE, CARD_GRID, TILE, tileChrome, tileGridOptions } from '../src/chrome';
-import { ART, DISABLED_OPACITY, ENTITY, FOCUS, GESTURE, KEYPAD, PILL_MODES, READOUT, SLIDER, SPARKLINE, SPECTRUM } from '../src/tokens';
+import { ART, DISABLED_OPACITY, EDITOR, ENTITY, FOCUS, GESTURE, KEYPAD, NUMBER, PICKER, PILL_MODES, READOUT, SLIDER, SPARKLINE, SPECTRUM } from '../src/tokens';
 import { cssRules } from './helpers/css-rules';
 
 // Values from the live gate 1 items (liquid-home-gate1-items.md); the ID is in each test name.
@@ -219,5 +219,38 @@ describe('gate 1 and gate 2 tokens of Liquid Home 0.6', () => {
     expect([KEYPAD.digit.size, KEYPAD.digit.weight, KEYPAD.digit.tracking]).toEqual([TILE.value.size, TILE.value.weight, TILE.value.letterSpacing]);
     expect(KEYPAD.well).toEqual(SLIDER.horizontal);
     expect(KEYPAD.keyNarrow).toBe(TILE.step);
+  });
+});
+
+// Liquid Home 0.7 (plan 2.1.6, 2.3.3): the C0 scaffold values; piece C6 owns them and extends these tests.
+describe('Liquid Home 0.7 tokens', () => {
+  it('PICKER is P6-TOK-15: panel 10 / 8 / 8, 7 columns of 44 with gap 4, rows 44, max height 280', () => {
+    expect(PICKER).toEqual({ radius: 10, padding: 8, gap: 8, columns: 7, cell: 44, cellGap: 4, row: 44, maxHeight: 280 });
+  });
+
+  it('PICKER cells and rows are the 44 touch target (TILE.step), the grid fits 7 columns, the panel adds no shadow token', () => {
+    expect(PICKER.cell).toBe(TILE.step);
+    expect(PICKER.row).toBe(TILE.step);
+    expect(PICKER.columns * PICKER.cell + (PICKER.columns - 1) * PICKER.cellGap + 2 * PICKER.padding).toBe(7 * 44 + 6 * 4 + 16);
+    expect(Object.keys(PICKER)).not.toContain('shadow');
+  });
+
+  it('EDITOR is P6-TOK-13 (chip 34 / 9), P6-TOK-14 (textarea 104, 10px 12px, 13, 1.5) and P6-TOK-16 (alert 14 / 2)', () => {
+    expect(EDITOR).toEqual({ chip: { height: 34, radius: 9 }, textarea: { minHeight: 104, padding: '10px 12px', size: 13, lineHeight: 1.5 }, alert: { size: 14, stroke: 2 } });
+  });
+
+  it('NUMBER: maxSliderSteps 10,000 (GD7-5), steps row 240 max, bleeds 12 at or below 255 (P6-TOK-7, NumberSelect board)', () => {
+    expect(NUMBER).toEqual({ maxSliderSteps: 10_000, stepsMaxWidth: 240, stepsNarrowMax: 255, stepsNarrowBleed: 12 });
+  });
+
+  it('tileGridOptions for number and select: P6-CHO-16 A, input_number and input_select alike', () => {
+    for (const d of ['number', 'input_number']) {
+      expect(tileGridOptions('compact', d), d).toEqual({ columns: 12, rows: 1, min_columns: 6 });
+      expect(tileGridOptions('default', d), d).toEqual({ columns: 12, rows: 2, min_columns: 6 });
+    }
+    for (const d of ['select', 'input_select']) {
+      expect(tileGridOptions('compact', d), d).toEqual({ columns: 6, rows: 1, min_columns: 6 });
+      expect(tileGridOptions('default', d), d).toEqual({ columns: 12, rows: 2, min_columns: 6 });
+    }
   });
 });

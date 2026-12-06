@@ -4,9 +4,9 @@ import type { ActionConfig, ActionKey, ActionKeys, ActionName, ConfirmationConfi
 
 /**
  * The action handler (Liquid Home 0.6 plan 2.1.1; P5-TOK-14, P5-CHO-16 A). HA's tile action keys and schema: `sheet`
- * (ours), `more-info`, `toggle`, `navigate`, `url`, `perform-action` (alias `call-service`) and `none`, each with an
- * optional `confirmation`. Core registers no element, so the product injects what it draws (ActionHost). Defaults are
- * product policy: the product passes them to resolveAction().
+ * (ours), `more-info`, `toggle`, `navigate`, `url`, `perform-action` (alias `call-service`), `choice` (ours, Liquid Home
+ * 0.7, D-12) and `none`, each with an optional `confirmation`. Core registers no element, so the product injects what
+ * it draws (ActionHost). Defaults are product policy: the product passes them to resolveAction().
  *
  * Nothing here logs service data or error text: the only console output is the one fixed warning of normalizeAction()
  * for an action we do not offer.
@@ -47,11 +47,19 @@ export interface ActionHost {
   confirm(opts: ConfirmOptions, returnTo?: HTMLElement): Promise<boolean>;
   /** Show a short message (Home fires HA's `hass-notification`). Never receives service data or error text. */
   toast(message: string): void;
+  /**
+   * Open the product's choice list for the select or input_select `entityId`, anchored to `returnTo` (the element that
+   * started the action; focus goes back to it when the list closes). Optional: a host without it runs `more-info` for a
+   * `choice` action (D-12).
+   */
+  openChoice?(entityId: string, returnTo: HTMLElement): void;
   /** The product's i18n, so product overrides of `core.*` strings apply. Default: core strings only. */
   i18n?: Pick<I18n, 't'>;
 }
 
-const ACTIONS: readonly string[] = ['sheet', 'more-info', 'toggle', 'navigate', 'url', 'perform-action', 'call-service', 'none'];
+const ACTIONS: readonly string[] = ['sheet', 'more-info', 'toggle', 'navigate', 'url', 'perform-action', 'call-service', 'choice', 'none'];
+/** The domains a `choice` action opens the choice list for (D-12); any other runs as `more-info`. */
+const CHOICE_DOMAINS: readonly string[] = ['select', 'input_select'];
 /** HA actions we do not offer (P5-CHO-16 A): they run nothing. */
 const UNSUPPORTED: readonly string[] = ['assist', 'fire-dom-event'];
 const warned = new Set<string>();
@@ -189,6 +197,25 @@ function allowedUrl(raw: string): string | undefined {
   }
 }
 
+/**
+ * The navigate action's rule (sameOrigin above, the check handleAction() applies before it navigates), for an editor
+ * hint: the resolved href when `raw` is a string that resolves to this origin over http or https (absolute, relative,
+ * `#hash` and `?query` paths), else undefined. An empty string resolves to the page itself; handleAction() refuses it
+ * earlier as a missing path.
+ */
+export function safeNavigatePath(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? sameOrigin(raw) : undefined;
+}
+
+/**
+ * The url action's allowlist (allowedUrl above, D-7), for an editor hint: the href when `raw` is a string holding an
+ * absolute http or https URL, or a path starting with `/` on this origin; else undefined. Relative, `#hash` and
+ * `?query` paths are refused here (F-4), unlike safeNavigatePath().
+ */
+export function safeUrl(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? allowedUrl(raw) : undefined;
+}
+
 /** `perform_action` (or its alias `service`) split as HA does (`split('.', 2)`), both parts required. */
 function serviceOf(a: ActionConfig): ServiceRef | undefined {
   const name = a.perform_action ?? a.service;
@@ -214,9 +241,11 @@ function say(localize: Localize | undefined, key: string, args?: Record<string, 
  * HA lists in `hass.services`, "<Domain>: <Service>" from HA's translations (loaded first with loadBackendTranslation,
  * facts (e)), where the domain falls back to the domain id and the service to the name HA lists, then the service id;
  * for an unlisted service `domain.service`; for other actions HA's editor name of the action (`sheet` takes HA's name of
- * `more-info`), else the action name.
+ * `more-info`), else the action name. `choice` is ours, not HA's: the core string `core.action.actionChoice` through
+ * `t` (BH-B 8).
  */
-async function actionLabel(hass: HomeAssistant, a: ActionConfig): Promise<string> {
+async function actionLabel(hass: HomeAssistant, a: ActionConfig, t: (key: string) => string): Promise<string> {
+  if (a.action === 'choice') return t('core.action.actionChoice');
   if (a.action !== 'perform-action' && a.action !== 'call-service') {
     const name = a.action === 'sheet' ? 'more-info' : a.action;
     return haLocalize(hass, `ui.panel.lovelace.editor.action-editor.actions.${name}`) || name;
@@ -252,7 +281,7 @@ async function confirmWords(hass: HomeAssistant, a: ActionConfig, conf: Confirma
   const own = conf === true ? {} : conf;
   let text = own.text;
   if (!text) {
-    const action = await actionLabel(hass, a);
+    const action = await actionLabel(hass, a, t);
     text = say(hass.localize?.bind(hass), 'ui.panel.lovelace.cards.actions.action_confirmation', { action }) || t('core.confirm.text', { action });
   }
   return {
@@ -290,6 +319,9 @@ async function call(el: HTMLElement, send: () => Promise<unknown> | void): Promi
  * `hass.user.id` is in `exemptions`; haptic `warning`; never asked for `none`; `host.confirm(opts, el)` so focus returns
  * to `el`), then the action:
  * - `more-info`: `hass-more-info` `{ entityId: action.entity ?? entityId }` (bubbles, composed); no entity: toast and haptic `failure`.
+ * - `choice` (D-12): `host.openChoice(id, el)` for a select or input_select `id` (`action.entity ?? entityId`) when the
+ *   host has `openChoice`; any other domain, or a host without it, runs as `more-info`. No entity: toast and haptic
+ *   `failure`.
  * - `sheet`: `host.openSheet(entityId, el)`; no entity: toast and haptic `failure`.
  * - `toggle`: toggleService() then `hass.callService(domain, service, { entity_id })`, awaited; haptic `light`; no
  *   entity or no state: toast; a rejection resolves `{ ok: false }`.
@@ -333,9 +365,14 @@ export async function handleAction(
   }
 
   switch (a.action) {
+    case 'choice':
     case 'more-info': {
       const id = a.entity ?? entityId;
       if (!id) return fail('core.action.noEntity');
+      if (a.action === 'choice' && host.openChoice && CHOICE_DOMAINS.includes(id.split('.', 1)[0])) {
+        host.openChoice(id, el);
+        return { ok: true };
+      }
       el.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: id }, bubbles: true, composed: true }));
       return { ok: true };
     }

@@ -5,6 +5,43 @@ All notable changes to liquid-core. The format follows [Keep a Changelog](https:
 While liquid-core is 0.x, a minor bump marks any visual change (a token value, a style, an icon path) or an API break, and a patch bump marks non-visual fixes only. Every visual change is listed under `### Changed` with the token name and the old and new value.
 
 <!-- #region entries -->
+## 0.9.0
+
+The 0.9.0 changes for Liquid Home 0.7: the picker family, the action editor block, the preset number field, mode chips, the YAML module, number and select helpers and writers, the choice list popover, badge rules, four icons, mdi rows and the core strings. `lookFields` changes its rendered blur field and `badgeChrome` gains rules, so this is a minor version (0.x rule above). Liquid Climate stays on liquid-core 0.8.0 until its own bump.
+
+### Added
+- Pickers (`src/picker/`): `LiquidPickerBase`, `LiquidComboPicker`, `LiquidEntityPicker`, `LiquidAreaPicker`, `LiquidDevicePicker`, `LiquidLabelPicker`, `LiquidIconPicker` and `LiquidNavigationField`, with `PICKER`, `PICKER_ELEMENTS`, `pickerTag`, `pickerValue`, `filterOptions`, `optionLabel`, `matchRange`, `placePanel` and `loadHaSelectors`. Each picker uses Home Assistant's own selector when it is loaded and a built-in listbox when it is not. Escape closes only the panel, also inside a modal `<dialog>`.
+- Action editor (`src/action-editor.ts`): `LiquidActionEditorBase` (one block per action key, with the confirmation switch and texts, the users who are not asked, the choice list, target pickers and a data field) and `writeAction`; the write shape of 0.6 stays (`sheet`, `more-info` and `none` with no other key are bare strings). `safeUrl` and `safeNavigatePath` (the url and navigate rules, for editor hints) and the `choice` action name with the optional `ActionHost.openChoice`.
+- Fields (`src/fields.ts`): `presetNumberField` and `modeChips` (with the `minOne` option, the last selected chip is disabled so a selection never goes empty); `parseTypedNumber` (decimal comma safe).
+- YAML (`src/yaml.ts`): `parseYamlMap`, `dumpYaml`, `dumpFlowYaml` and `YAML_MAX_LENGTH`. It refuses anchors, aliases, tags, a second document and the keys `__proto__`, `constructor` and `prototype`; at most 8,000 characters.
+- Number and select helpers (`src/number.ts`, `src/select.ts`): `numberRange`, `numberDecimals`, `stepDecimals`, `snapClamp`, `formatNumber`, `isHugeRange`, `numberService`, `selectService`, `NumberWriter`, `SelectWriter` and the `NUMBER` token, which includes `NUMBER.stepsMaxWidth`, `NUMBER.stepsNarrowMax` and `NUMBER.stepsNarrowBleed` (the width limits of the steps layout).
+- Choice list popover (`src/popover.ts`): `placePopover`, `renderChoiceList`, `ChoiceListController` (with the close reasons in `ChoiceCloseReason`: `pick`, `escape`, `tab`, `outside`, `scroll`, `resize`, `edit`, `refresh` for an option list that went empty, and `disconnect`), `popoverStyles` and the `CHOICE` token; `MENU.popover` (gap 6, minWidth 188) and `MENU.maxHeight` (264).
+- `EntityWriter.noteFlush(sent)`, a protected hook: a writer subclass that replaces `queue.onFlushed` calls it from its own handler, so a failed call drops only its own value.
+- `badgeLayout` (which badge drawing the show_* options give), `errorCode`, `readLabels` and the `EDITOR` token, with the types `HassLabel` and `LabelRegistryEntry`; number and select entries in `tileGridOptions`.
+- Icon keys in `ICONS`: `user`, `vacuum`, `fuel` and `cat` (Lucide, lucide-static 0.460.0).
+- mdi rows in `MDI_ICONS`: `mdi:account`, `mdi:account-outline`, `mdi:robot-vacuum`, `mdi:robot-vacuum-variant`, `mdi:gas-station`, `mdi:cat`, `mdi:thermometer-lines`, `mdi:power-sleep` and `mdi:swap-vertical`.
+- Strings: 61 keys in the six core languages: `core.picker.*` (13), `core.action.*` (38, including `iconHold`, `iconDoubleTap`, `navigationReplaceHint` and `otherEntityHint`), `core.editor.*` (4), `core.yaml.*` (3), `core.number.*` (2) and `core.choice.*` (1).
+
+### Changed
+- `lookFields` (the shared look editor): the blur field is the presets 8, 30 and 60 plus a free whole number of 0 or more with no maximum (a negative value clamps to 0); it was a range slider from 8 to 60. The `onChange({ blur })` contract and the `LookValues` type are unchanged, but the rendered field is not, so a product that picks up this version shows the new field in every editor.
+- `badgeChrome` gains rules for the round and two-line badge drawings; the existing rules are unchanged apart from `.badge` (next line).
+- `badgeChrome` `.badge` text alignment was `left`, now `start`: in a right-to-left language the two-line pill text sits under the right edge. No change in left-to-right languages.
+- `ICONS` has 55 keys (51 in 0.8.0); the 24 parity icons are unchanged.
+- `editorStyles` gains rules (`textarea`, `.chip`, `.chips`, `.ipanel`, `.prow`, `.prow.on`, `.vline`, `.combo`); the existing rules are unchanged apart from `.tabs` (next line).
+- `editorStyles` tab row: a tab label never truncates; a row that does not fit scrolls sideways with a hidden scrollbar (`.tabs` gains `overflow-x: auto`, `.tabs button` flex was `0 1 auto`, now `0 0 auto`), and the tab focus ring sits inside the button (`outline-offset` was 2px, now minus `FOCUS.width`, 2px). Gap, padding, type and colours are unchanged.
+- `EntityWriter` logs an error code, through `errorCode(err)`, instead of the error object.
+
+### Fixed
+- The writer's console error for a failed service call no longer carries the error object, only its code.
+- Number display decimals ignore trailing zeros of the state, so "42.0" at step 1 shows 42.
+- A failed service call no longer takes back a later change to the same value: sending 21, 20 and 21 with the first 21 failing showed 20 for the whole write hold while the entity was at 21. Writers that use the base rollback (light, number, select, and subclasses that call the new flush hook) drop only the failed send.
+- The action editor's text fields (URL, action, confirmation texts) keep what is being typed when Home Assistant sends a state update.
+- A single entity, area, device or label field without Home Assistant's own picker can be emptied: clear the text (or press Clear) and leave the field with Enter, Tab or a click elsewhere. Switching to another app keeps the value. This also clears "Other entity" in the action editor.
+- In that field, a state update that reorders the list keeps the highlighted row on the same entity, so Enter picks what is highlighted.
+- The icon panel no longer re-places itself on every scroll of its own list.
+- The choice list: scrolling past the end of the list no longer scrolls the page and closes it; PageUp and PageDown no longer scroll the page; a click on the list's edge keeps the keyboard working and Escape closes only the list; when the list closes for a resize, a scroll, the editor or an option list that went empty, focus goes back to what opened it; after the options change, the focused row stays in view.
+- The confirmation of a choice action names it "Choice list" (translated) instead of "choice".
+
 ## 0.8.0
 
 The 0.8.0 changes for Liquid Home 0.6: the action handler and gesture recogniser, the confirm panel, the keypad, tile, slider and readout tokens, state kinds, an mdi icon table, three icons and the core strings, plus ten fixes to the history module and the sparkline and one each to the slider and the sheet. New tokens and icons make this a minor version. Liquid Climate stays on liquid-core 0.6.0.

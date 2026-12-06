@@ -1,5 +1,6 @@
 // Public entry of @decibel95/liquid-core. Only the core owner edits this file.
 // liquid-core registers no custom elements: products define their own prefixed tags.
+export * from './action-editor';
 export * from './actions';
 export * from './artwork';
 export * from './chrome';
@@ -7,6 +8,8 @@ export * from './class-icons';
 export * from './colour';
 export * from './confirm';
 export * from './editor';
+export * from './errors';
+export * from './fields';
 export * from './focus';
 export * from './font';
 export * from './gestures';
@@ -20,8 +23,12 @@ export * from './keypad';
 export * from './math';
 export * from './mdi';
 export * from './navigate';
+export * from './number';
 export * from './palette';
+export * from './picker/index';
+export * from './popover';
 export * from './render-gate';
+export * from './select';
 export * from './service';
 export * from './sheet';
 export * from './slider';
@@ -32,3 +39,4 @@ export * from './tokens';
 export * from './types';
 export * from './write-queue';
 export * from './writer';
+export * from './yaml';

@@ -7,6 +7,8 @@ import {
   navigate,
   normalizeAction,
   resolveAction,
+  safeNavigatePath,
+  safeUrl,
   toggleService,
   type ActionHost,
 } from '../src/actions';
@@ -68,7 +70,7 @@ afterEach(() => {
 
 describe('normalizeAction', () => {
   it('turns every bare action name into { action }', () => {
-    const names: ActionName[] = ['sheet', 'more-info', 'toggle', 'navigate', 'url', 'perform-action', 'call-service', 'none'];
+    const names: ActionName[] = ['sheet', 'more-info', 'toggle', 'navigate', 'url', 'perform-action', 'call-service', 'choice', 'none'];
     for (const n of names) expect(normalizeAction(n)).toEqual({ action: n });
   });
 
@@ -248,6 +250,65 @@ describe('handleAction', () => {
       expect(await handleAction(el, hass, undefined, 'more-info', host)).toEqual({ ok: false });
       expect(host.toast).toHaveBeenCalledWith('No entity specified');
       expect(haptics.map((e) => e.detail)).toEqual(['failure']);
+    });
+  });
+
+  describe('choice (D-12)', () => {
+    const withChoice = () => ({ ...makeHost().host, openChoice: vi.fn() }) satisfies ActionHost;
+
+    it('select and input_select: host.openChoice(entityId, el), no more-info, no call', async () => {
+      const { hass, calls } = makeHass();
+      for (const id of ['select.speed', 'input_select.scene_mode']) {
+        const host = withChoice();
+        const seen = listen(el, 'hass-more-info');
+        expect(await handleAction(el, hass, id, 'choice', host)).toEqual({ ok: true });
+        expect(host.openChoice.mock.calls).toEqual([[id, el]]);
+        expect(seen).toEqual([]);
+        expect(host.toast).not.toHaveBeenCalled();
+      }
+      expect(calls).toEqual([]);
+    });
+
+    it('the object form works the same as the bare string', async () => {
+      const { hass } = makeHass();
+      const host = withChoice();
+      expect(await handleAction(el, hass, 'select.speed', { action: 'choice' }, host)).toEqual({ ok: true });
+      expect(host.openChoice.mock.calls).toEqual([['select.speed', el]]);
+    });
+
+    it('any other domain runs more-info and never calls openChoice', async () => {
+      const { hass } = makeHass();
+      const host = withChoice();
+      const seen = listen(el, 'hass-more-info');
+      expect(await handleAction(el, hass, 'light.kitchen', 'choice', host)).toEqual({ ok: true });
+      expect(seen.map((e) => e.detail)).toEqual([{ entityId: 'light.kitchen' }]);
+      expect(host.openChoice).not.toHaveBeenCalled();
+    });
+
+    it('a host without openChoice runs more-info for a select', async () => {
+      const { hass } = makeHass();
+      const { host } = makeHost();
+      const seen = listen(el, 'hass-more-info');
+      expect(await handleAction(el, hass, 'select.speed', 'choice', host)).toEqual({ ok: true });
+      expect(seen.map((e) => e.detail)).toEqual([{ entityId: 'select.speed' }]);
+    });
+
+    it('no entity: toast and haptic failure, ok false, no list', async () => {
+      const { hass } = makeHass();
+      const host = withChoice();
+      const haptics = listen(el, 'haptic');
+      expect(await handleAction(el, hass, undefined, 'choice', host)).toEqual({ ok: false });
+      expect(host.toast).toHaveBeenCalledWith('No entity specified');
+      expect(haptics.map((e) => e.detail)).toEqual(['failure']);
+      expect(host.openChoice).not.toHaveBeenCalled();
+    });
+
+    it('a confirmation runs first; dismissed opens nothing', async () => {
+      const { hass } = makeHass();
+      const host = { ...makeHost(false).host, openChoice: vi.fn() } satisfies ActionHost;
+      expect(await handleAction(el, hass, 'select.speed', { action: 'choice', confirmation: true }, host)).toEqual({ ok: true });
+      expect(host.confirm).toHaveBeenCalledTimes(1);
+      expect(host.openChoice).not.toHaveBeenCalled();
     });
   });
 
@@ -547,6 +608,28 @@ describe('handleAction', () => {
       expect(confirms[0]).toMatchObject({ title: 'Weet je het zeker?', text: "Actie 'Schakelen' uitvoeren?", confirmText: 'Oké', dismissText: 'Annuleren' });
     });
 
+    it('a choice action is named by core.action.actionChoice, never the raw "choice" (BH-B 8)', async () => {
+      const states = { 'select.speed': { entity_id: 'select.speed', state: 'a', attributes: { options: ['a', 'b'] } } };
+      const sentence = (key: string, args?: { action?: string }) =>
+        key === 'ui.panel.lovelace.cards.actions.action_confirmation' ? `Are you sure you want to run action "${args?.action}"?` : '';
+      const runs: [Partial<HomeAssistant> & Record<string, unknown>, string][] = [
+        [{}, "Are you sure you want to run action 'Choice list'?"],
+        [{ language: 'nl' }, "Weet je zeker dat je de actie 'Keuzelijst' wilt uitvoeren?"],
+        [{ localize: sentence }, 'Are you sure you want to run action "Choice list"?'],
+      ];
+      for (const [over, text] of runs) {
+        const { hass } = makeHass({ states, ...over });
+        const { host, confirms } = makeHost(false);
+        await handleAction(el, hass, 'select.speed', { action: 'choice', confirmation: true }, { ...host, openChoice: vi.fn() });
+        expect(confirms[0].text).toBe(text);
+      }
+      const { hass } = makeHass({ states });
+      const { host, confirms } = makeHost(false);
+      const t = (_h: unknown, key: string, vars?: Record<string, string | number>) => (vars ? `[${key}:${vars.action}]` : `[${key}]`);
+      await handleAction(el, hass, 'select.speed', { action: 'choice', confirmation: true }, { ...host, i18n: { t } });
+      expect(confirms[0].text).toBe('[core.confirm.text:[core.action.actionChoice]]');
+    });
+
     it('the host i18n replaces the core strings (product overrides)', async () => {
       const { hass } = makeHass();
       const { host, confirms } = makeHost();
@@ -700,5 +783,89 @@ describe('handleAction', () => {
       expect(host.confirm).toHaveBeenCalledTimes(1);
       expect(open).not.toHaveBeenCalled();
     });
+  });
+});
+
+// The exported editor-hint wrappers (Liquid Home 0.7, plan 2.1.1 and 2.1.3, F-4) give exactly the answer of the rule
+// handleAction() applies: safeNavigatePath() the navigate rule, safeUrl() the url allowlist.
+describe('safeNavigatePath', () => {
+  it.each([
+    ['/lovelace/rooms', `${window.location.origin}/lovelace/rooms`],
+    ['#kitchen', `${window.location.origin}/lovelace/0#kitchen`],
+    ['?edit=1', `${window.location.origin}/lovelace/0?edit=1`],
+    ['rooms', `${window.location.origin}/lovelace/rooms`],
+    ['../dashboard-x/0', `${window.location.origin}/dashboard-x/0`],
+    [`${window.location.origin}/lovelace/2`, `${window.location.origin}/lovelace/2`],
+  ])('accepts %s as the resolved href', (raw, href) => {
+    expect(safeNavigatePath(raw)).toBe(href);
+  });
+
+  it.each(['//evil.example/x', '/\\evil.example/x', 'javascript:alert(1)', 'https://evil.example/', '/\t/evil.example', '\\\\evil.example/x', 'data:text/html,x', `blob:${window.location.origin}/0d4c8a5e-1b2f-4c3d-9e8f-123456789abc`])(
+    'refuses %j',
+    (raw) => {
+      expect(safeNavigatePath(raw)).toBeUndefined();
+    },
+  );
+
+  it('refuses anything that is not a string', () => {
+    for (const v of [undefined, null, 42, {}, ['/a']]) expect(safeNavigatePath(v)).toBeUndefined();
+  });
+
+  it('agrees with handleAction: a path it refuses is refused by the navigate action, one it accepts runs', async () => {
+    vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+    for (const path of ['/lovelace/1', 'rooms', '//evil.example/x', 'javascript:alert(1)']) {
+      const { hass } = makeHass();
+      const result = await handleAction(el, hass, undefined, { action: 'navigate', navigation_path: path }, makeHost().host);
+      expect(result.ok, path).toBe(safeNavigatePath(path) !== undefined);
+    }
+  });
+});
+
+describe('safeUrl', () => {
+  it.each([
+    ['https://www.home-assistant.io/docs', 'https://www.home-assistant.io/docs'],
+    ['HTTP://example.com/a?b=1', 'http://example.com/a?b=1'],
+    ['/local/report.html', `${window.location.origin}/local/report.html`],
+  ])('accepts %s as %s', (raw, href) => {
+    expect(safeUrl(raw)).toBe(href);
+  });
+
+  it.each([
+    'javascript:alert(document.cookie)',
+    'JavaScript:alert(1)',
+    'java\tscript:alert(1)',
+    ' javascript:alert(1)',
+    'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
+    'vbscript:msgbox(1)',
+    '//evil.example/x',
+    '/\\evil.example/x',
+    '/\t/evil.example/x',
+    'file:///etc/passwd',
+    'ftp://example.com/',
+    'example.com',
+    'https:evil.example',
+    // F-4: unlike a navigate path, a relative, hash or query path is not a url target.
+    'rooms',
+    '#kitchen',
+    '?edit=1',
+    '../x',
+  ])('refuses %j', (raw) => {
+    expect(safeUrl(raw)).toBeUndefined();
+  });
+
+  it('refuses anything that is not a string', () => {
+    for (const v of [undefined, null, 42, {}, ['/a']]) expect(safeUrl(v)).toBeUndefined();
+  });
+
+  it('agrees with handleAction: what it refuses the url action refuses, what it accepts is opened as that href', async () => {
+    for (const raw of ['https://example.com/', '/local/x', 'rooms', 'javascript:alert(1)']) {
+      const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+      const { hass } = makeHass();
+      const result = await handleAction(el, hass, undefined, { action: 'url', url_path: raw }, makeHost().host);
+      const href = safeUrl(raw);
+      expect(result.ok, raw).toBe(href !== undefined);
+      if (href) expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer');
+      open.mockRestore();
+    }
   });
 });

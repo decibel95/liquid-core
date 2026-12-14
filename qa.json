@@ -1,0 +1,28 @@
+{
+  "level": 2,
+  "stack": "ts-vitest",
+  "test": "npm test",
+  "typecheck": "npm run typecheck",
+  "validate": null,
+  "mutation": {
+    "command": "npm run mutation",
+    "scope": [
+      "src/writer.ts",
+      "src/write-queue.ts",
+      "src/number.ts",
+      "src/yaml.ts",
+      "src/colour.ts",
+      "src/math.ts",
+      "src/threshold.ts",
+      "src/state-kind.ts",
+      "src/palette.ts",
+      "src/actions.ts",
+      "src/render-gate.ts",
+      "src/history/downsample.ts",
+      "src/history/statistics.ts",
+      "src/history/hub.ts"
+    ],
+    "break": 83
+  },
+  "notes": "Wall-clock tests are skipped under Stryker, static mutants are ignored (so module-level constants are not measured), a full run takes about 16 to 19 minutes and an incremental one 1 to 3; three mutants (the loop step in the rollback search in src/writer.ts, and two in src/number.ts at lines 147 and 150) end as runner errors, a defect in the Vitest runner's own error formatting, and are excluded from the score; equivalence is never asserted by a Stryker directive, survivors stay visible in the report with a note above the statement."
+}

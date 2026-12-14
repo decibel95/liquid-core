@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "mutate": [
+    "src/writer.ts",
+    "src/write-queue.ts",
+    "src/number.ts",
+    "src/yaml.ts",
+    "src/colour.ts",
+    "src/math.ts",
+    "src/threshold.ts",
+    "src/state-kind.ts",
+    "src/palette.ts",
+    "src/actions.ts",
+    "src/render-gate.ts",
+    "src/history/downsample.ts",
+    "src/history/statistics.ts",
+    "src/history/hub.ts"
+  ],
+  "reporters": [
+    "html",
+    "json",
+    "clear-text",
+    "progress"
+  ],
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "ignoreStatic": true,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 83
+  }
+}

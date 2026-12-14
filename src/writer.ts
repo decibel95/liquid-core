@@ -159,6 +159,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
       if (!this.disposed && !this.clearOnIdle) return;
       this.clearOnIdle = false;
       this.inflight = {} as P;
+      // Mutation note (open survivor): the notify is always on. After dispose the listeners are cleared, so it is believed to reach nobody, except a listener that subscribes after dispose, which would hear one more notification; no test pins that count.
       if (!this.disposed) this.changed();
     };
     this.queue.onFlushed = (sent) => {
@@ -259,6 +260,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
     this.hass = hass;
     const s = this.entity();
     if (!s) return;
+    // Mutation note (no difference found): the guard on the echo record being always true. Believed equivalent because reconcileEchoes loops over an empty map and does nothing. Tried: observe with no echo record, with a writer that keeps none, and after the last echo ended, for NumberWriter and SkipWriter in 40000 random sequences.
     if (this.echoes.size) this.reconcileEchoes(s);
     if (!Object.keys(this._inflight).length) return;
     this.reconcile(s);
@@ -294,9 +296,11 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
       rec.seen = actual;
       // The oldest outstanding send of that value: it and everything sent before it are done.
       const i = rec.sends.findIndex((e) => matches(key, actual, e.value));
+      // Mutation note (no difference found): slicing when no send matched. Believed equivalent because slice(0) keeps every send. Tried: a report that matches no send, an unchanged report and a report of an older send, for NumberWriter and SkipWriter in 40000 random sequences.
       if (i >= 0) rec.sends = rec.sends.slice(i + 1);
       if (!rec.sends.length) this.echoes.delete(key);
     }
+    // Mutation note (no difference found): not clearing the echo timer when a report ended the last echo. Believed equivalent because the timer then only clears an empty map, and noteEchoes replaces it at the next send. Tried: a new send, dispose and the ten second expiry after such a report, for NumberWriter and SkipWriter in 40000 random sequences.
     if (!this.echoes.size) clearTimeout(this.echoTimer);
   }
 
@@ -304,6 +308,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
   private noteEchoes(sets: Record<string, unknown>[]): number[] {
     const s = this.entity();
     const ids = sets.map((set) => {
+      // Mutation note (no difference found): send ids counting down. Believed equivalent because ids are only compared for equality and stay unique. Tried: calls that fail part way, several calls in one flush (SkipWriter) and failures after later sends (NumberWriter), in 40000 random sequences.
       const id = ++this.sendId;
       for (const [key, value] of Object.entries(set)) {
         const rec = this.echoes.get(key) ?? { sends: [], seen: s ? this.stateOf(s, key) : undefined };
@@ -323,6 +328,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
       rec.sends = rec.sends.filter((e) => !ids.includes(e.id));
       if (!rec.sends.length) this.echoes.delete(key);
     }
+    // Mutation note (no difference found): not clearing the echo timer when a failed call ended the last echo. Believed equivalent because the timer then only clears an empty map, and noteEchoes replaces it at the next send. Tried: a new send, dispose and the ten second expiry after such a failure, for NumberWriter and SkipWriter in 40000 random sequences.
     if (!this.echoes.size) clearTimeout(this.echoTimer);
   }
 
@@ -330,6 +336,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
   protected reconcile(s: HassEntity): void {
     const next = { ...this._inflight } as Record<string, unknown>;
     for (const key of Object.keys(next)) {
+      // Mutation note (no difference found): an empty ids list for a record built from a value held from outside. Believed equivalent because idsOf reads a short list as one NO_ID per value. Tried: rollback and reports of a value set through the inflight setter, with and without flush ids, for Probe, NoRecordWriter and NoIdWriter in 40000 random sequences.
       const rec = this.sent.get(key) ?? { values: [next[key]], ids: [NO_ID] };
       const actual = this.stateOf(s, key);
       const answered = rec.from !== undefined && !!this.opts.answered?.(s, key, rec.from);
@@ -337,6 +344,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
       if (!answered && 'seen' in rec && same(actual, rec.seen)) continue;
       rec.seen = actual;
       const i = this.echoEndsOlder ? this.newestMatch(key, actual, rec.values) : rec.values.findIndex((v) => this.matcher()(key, actual, v));
+      // Mutation note (no difference found): slicing when no held value matched. Believed equivalent because slicing from 0 keeps every value and id. Tried: a report that matches no value, an unchanged report and an answered rule that is true, for Probe, NoRecordWriter and NoIdWriter in 40000 random sequences.
       if (i >= 0) {
         rec.ids = idsOf(rec).slice(i + 1);
         rec.values = rec.values.slice(i + 1);
@@ -404,6 +412,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
     this.flushNow();
     clearTimeout(this.inflightTimer);
     clearTimeout(this.errorTimer);
+    // Mutation note (no difference found): not clearing the echo timer in dispose. Believed equivalent because the timer would only clear the echo record, emptied on the next line, and a send after dispose records no echo. Tried: dispose with a send outstanding, a send after dispose and a report after dispose, for NumberWriter and SkipWriter in 40000 random sequences.
     clearTimeout(this.echoTimer);
     this.echoes.clear();
     if (!this.queue.isBusy) this.inflight = {} as P;
@@ -475,6 +484,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
         const rec = this.sent.get(key);
         if (rec) {
           const ids = idsOf(rec);
+          // Mutation note (no difference found): the flush id test being false, or its -1 turned into +1. Believed equivalent because the lines below reassign `at` whenever flushId is undefined, and use the value only when it is defined. Tried: rollback inside a failed send and called outside one, with flush ids and without (Probe and NoIdWriter), in 40000 random sequences.
           let at = flushId === undefined ? -1 : ids.lastIndexOf(flushId);
           if (flushId === undefined) {
             at = rec.values.length - 1;
@@ -500,6 +510,7 @@ export class EntityWriter<P extends object, C extends WriteCall<P> = WriteCall<P
 
 /** A record's send ids, one per value: its own when they line up with the values, else NO_ID for each. */
 function idsOf(rec: { values: unknown[]; ids?: number[] }): number[] {
+  // Mutation note (open survivor): the length check and the NO_ID fallback. Not reachable through the public API or the documented hooks, since noteFlush and the base handlers keep one id per value. A subclass that edits the protected `sent` record in place, or copies a record with new values but the old ids, can reach the fallback; no test does.
   return rec.ids && rec.ids.length === rec.values.length ? [...rec.ids] : rec.values.map(() => NO_ID);
 }
 

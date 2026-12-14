@@ -6,8 +6,8 @@ const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1
 const EN = CORE_LAYER.en;
 
 describe('core layer', () => {
-  it('ships en, nl, de, fr, es and it', () => {
-    expect(Object.keys(CORE_LAYER).sort()).toEqual(['de', 'en', 'es', 'fr', 'it', 'nl']);
+  it('ships en, nl, de, fr, es, it and pl', () => {
+    expect(Object.keys(CORE_LAYER).sort()).toEqual(['de', 'en', 'es', 'fr', 'it', 'nl', 'pl']);
     expect([...LANGUAGES].sort()).toEqual(Object.keys(CORE_LAYER).sort());
   });
   it('keeps every key under core.', () => {

@@ -5,6 +5,11 @@ All notable changes to liquid-core. The format follows [Keep a Changelog](https:
 While liquid-core is 0.x, a minor bump marks any visual change (a token value, a style, an icon path) or an API break, and a patch bump marks non-visual fixes only. Every visual change is listed under `### Changed` with the token name and the old and new value.
 
 <!-- #region entries -->
+## 0.10.0
+
+### Added
+- Polish (`pl`) for every `core.*` string, so Polish Home Assistant users see liquid-core's own texts in Polish. Products no longer need to carry their own Polish copy of the core strings.
+
 ## 0.9.0
 
 The 0.9.0 changes for Liquid Home 0.7: the picker family, the action editor block, the preset number field, mode chips, the YAML module, number and select helpers and writers, the choice list popover, badge rules, four icons, mdi rows and the core strings. `lookFields` changes its rendered blur field and `badgeChrome` gains rules, so this is a minor version (0.x rule above). Liquid Climate stays on liquid-core 0.8.0 until its own bump.

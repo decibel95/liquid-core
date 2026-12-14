@@ -244,7 +244,8 @@ describe('parse time at the length limit', () => {
     ['multi-line JSON', fill('{"a": [', '1,\n', '1]}')],
   ];
   for (const [name, text] of cases) {
-    it(`${name} (${text.length} characters) parses in well under 100 ms`, () => {
+    // A wall-clock budget means nothing on Stryker's instrumented code, so mutation runs skip it; npm test and CI run it.
+    it.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(`${name} (${text.length} characters) parses in well under 100 ms`, () => {
       parseYamlMap(text);
       const t0 = performance.now();
       parseYamlMap(text);

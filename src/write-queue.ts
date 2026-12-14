@@ -157,7 +157,9 @@ export class WriteQueue<P extends object, C extends WriteCall<P> = WriteCall<P>>
     this.change = { ...this.change, ...patch };
     this.generation++;
     this.o.onChange();
+    // Mutation note (no difference found): the branch condition always false, a wrong policy label, or an empty block. Believed equivalent because flush() repeats this branch: it sets flushOnResolve and returns when a throttled send is busy. Tried: sendNow while busy under throttle, after a switch between throttle and debounce, under a hold, with a change deferred to release, after cancel and sendPending, in 40000 random sequences, and with a re-entrant onFlushed.
     if (this.schedule.policy === 'throttle' && this.busy) {
+      // Mutation note (no difference found): not disarming the window timer here. Believed equivalent because a timer left armed can only fire flush(), which while the send is busy sets flushOnResolve again, and the resolve of that send flushes anyway. Tried: sendNow while busy after a switch between throttle and debounce, under a hold and after release, in 40000 random sequences.
       this.disarm();
       this.flushOnResolve = true;
       return;
@@ -219,6 +221,7 @@ export class WriteQueue<P extends object, C extends WriteCall<P> = WriteCall<P>>
       const wait = this.sentAt + ms - this.timers.now();
       if (wait <= 0) void this.flush();
       // An armed timer already fires at the end of the window and sends whatever is pending then.
+      // Mutation note (no difference found): the 'throttle' label of the window timer. Believed equivalent because armedFor is only compared with 'debounce'. Tried: switches between throttle and debounce with a timer armed, a hold and release, and a change deferred to release, in 40000 random sequences. The 'debounce' labels are tested.
       else if (this.handle == null) this.setTimer('throttle', wait);
       return;
     }
@@ -265,6 +268,7 @@ export class WriteQueue<P extends object, C extends WriteCall<P> = WriteCall<P>>
           this.onFlushed?.(sent as P);
           if (throttled) {
             inFlight = this.busy = true;
+            // Mutation note (no difference found): the send token counting down. Believed equivalent because a token is only compared for equality with the latest sendSeq, and stays unique. Tried: sends that time out (1 s and 5 s) and settle late, switches of policy, and a re-entrant onFlushed (the re-entrant onFlushed test), in 40000 random sequences.
             token = ++this.sendSeq;
             guard = this.timers.set(() => this.timedOut(token), this.sendTimeout());
           }

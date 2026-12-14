@@ -10,3 +10,7 @@ CLAUDE.local.md
 
 # Local core packs (npm pack output for consumers)
 .packs/
+
+# Stryker mutation testing output
+reports/
+.stryker-tmp*/
